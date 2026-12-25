@@ -1,18 +1,19 @@
 using System.Diagnostics;
 using System.Globalization;
-using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Neap.Core.Audio;
 
 namespace Neap.Desktop.Controls;
 
 /// <summary>
-/// A settings row that raises the headset's own playback level, so everything
-/// plays louder than the system volume alone allows.
+/// A settings row for the headset's pre-gain: the level it applies to what it
+/// plays before its equaliser, raised so everything plays louder than the
+/// system volume alone allows, or lowered to leave the equaliser room.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -36,7 +37,6 @@ public sealed class LoudnessBoostRow : SettingsCard
     private Slider? _slider;
     private TextBlock? _readout;
     private SliderLine? _line;
-    private Grid? _caution;
     private bool _painting;
     private bool _built;
 
@@ -53,6 +53,13 @@ public sealed class LoudnessBoostRow : SettingsCard
 
     private bool JustChosen() => _chosenAt != 0 && Stopwatch.GetElapsedTime(_chosenAt) < ChoiceHold;
 
+    /// <summary>The boosts the slider sent while the person moved it, the only reports the hold leaves alone.</summary>
+    /// <remarks>A level set by something else during the hold, such as the equaliser's Lower pre-gain, is shown at once.</remarks>
+    private readonly HashSet<int> _sent = [];
+
+    /// <summary>Shows the level the headset holds once the hold is over, as the last confirmation may have come during it.</summary>
+    private readonly DispatcherTimer _settle = new() { Interval = ChoiceHold };
+
     protected override Type StyleKeyOverride => typeof(SettingsCard);
 
     protected override void OnLoaded(RoutedEventArgs e)
@@ -68,6 +75,7 @@ public sealed class LoudnessBoostRow : SettingsCard
         base.OnUnloaded(e);
         if (IsLoaded) return;
         AppServices.Headset.LoudnessChanged -= Refresh;
+        _settle.Stop();
     }
 
     private void Build()
@@ -75,7 +83,14 @@ public sealed class LoudnessBoostRow : SettingsCard
         if (_built) return;
         _built = true;
 
+        _settle.Tick += (_, _) =>
+        {
+            _settle.Stop();
+            _sent.Clear();
+            Refresh();
+        };
         _slider = NeapControls.Slider();
+        _slider.Minimum = LoudnessBoostLook.MinBoostDb;
         _slider.Maximum = LoudnessBoostLook.MaxBoostDb;
         _slider.TickFrequency = LoudnessBoostLook.StepDb;
         _slider.IsSnapToTickEnabled = true;
@@ -83,7 +98,11 @@ public sealed class LoudnessBoostRow : SettingsCard
         {
             if (_readout is not null) _readout.Text = Boost(args.NewValue);
             if (_painting) return;
+            if (!JustChosen()) _sent.Clear();
+            _sent.Add((int)Math.Round(args.NewValue));
             _chosenAt = Stopwatch.GetTimestamp();
+            _settle.Stop();
+            _settle.Start();
             AppServices.Headset.SetLoudnessBoost((float)args.NewValue);
         };
         _readout = new TextBlock
@@ -95,27 +114,11 @@ public sealed class LoudnessBoostRow : SettingsCard
             FontFeatures = FontFeatureCollection.Parse("tnum"),
         };
         _line = new SliderLine { Preferred = SliderWidth, Flexible = _slider, Children = { _slider, _readout } };
-        _caution = Caution();
         Content = _line;
-        Below = _caution;
+        Description = Strings.Get("LoudnessBoost_About");
 
         // Named on the slider rather than the card, since the slider takes focus.
         AutomationProperties.SetName(_slider, Header ?? Strings.Get("Audio_LoudnessBoost.Header"));
-    }
-
-    /// <summary>A quiet line under the name with a warning mark: go up slowly.</summary>
-    /// <remarks>In the row rather than a box of its own, and in the description's colour, so it is read without shouting.</remarks>
-    private static Grid Caution()
-    {
-        var iconSize = (double)Application.Current!.FindResource("NeapIconRow")!;
-        var mark = new PathIcon { Width = iconSize, Height = iconSize, VerticalAlignment = VerticalAlignment.Center };
-        mark.Bind(PathIcon.DataProperty, mark.GetResourceObservable("IconWarning"));
-        mark.Bind(ForegroundProperty, mark.GetResourceObservable("NeapTextSecondaryBrush"));
-        var words = new TextBlock { Text = Strings.Get("LoudnessBoost_Caution"), TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Left };
-        words.Classes.Add("caption");
-        words.Classes.Add("secondary");
-        Grid.SetColumn(words, 1);
-        return new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = Space.S, Children = { mark, words } };
     }
 
     /// <summary>The boost the slider is at, such as "+0 dB" or "+12 dB".</summary>
@@ -138,8 +141,9 @@ public sealed class LoudnessBoostRow : SettingsCard
         // The headset's own level, which the slider cannot always show: one set elsewhere can be past its ends.
         string level = Level(look.LevelDb);
         ToolTip.SetTip(_slider, level);
-        AutomationProperties.SetHelpText(_slider, level);
-        if (_slider.IsPointerOver || JustChosen()) return;
+        // The row's description goes with it: the row gives it to the line the slider sits in, which a screen reader does not reach.
+        AutomationProperties.SetHelpText(_slider, $"{Description} {level}");
+        if ((_slider.IsPointerOver || JustChosen()) && _sent.Contains(look.BoostDb)) return;
         _painting = true;
         try
         {

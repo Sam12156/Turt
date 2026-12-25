@@ -14,13 +14,24 @@ behind everything and the keyboard is left alone: it can run while somebody
 uses the machine. That Windows delivers a real Tab press to the app is left
 to a person, once before a release.
 
+Contrast is read from a picture of the window. Small text never shows its
+true colour there, so a reading under 4.5:1 is put to the app, which says the
+colours the text is drawn in and over, and that decides it.
+
 What this cannot see: how a screen reader reads a page, high contrast, and
 text enlarged in Windows. Those need a person, and are listed in the report.
 
 .PARAMETER Parts
 Which pages to run, as a comma-separated list. All of them by default.
+"parametric" is the Equaliser page in its Parametric mode, which needs a
+launch of its own with Parametric turned on.
+
+.PARAMETER Headset
+"atlas" walks the pages with the pretend headset being an Atlas Air, whose
+pages show fewer controls; Parametric is left out, as it has none. The
+Stealth Pro II by default.
 #>
-param([string]$Parts = 'home,audio,equaliser,controls,profiles,device,settings')
+param([string]$Parts = 'home,audio,equaliser,controls,profiles,device,settings,parametric', [string]$Headset = '')
 
 . "$PSScriptRoot\Ui.ps1"
 
@@ -177,9 +188,21 @@ function Test-Page([string]$Page, [string]$Theme) {
         if ($texts.Count -lt $all.Count) { Note "$($all.Count - $texts.Count) pieces of text lie outside the window and are not measured" }
         $low = 0
         foreach ($text in $texts) {
-            $colours = Get-BoxColours $bitmap $text.Current.BoundingRectangle $origin
+            $box = $text.Current.BoundingRectangle
+            $colours = Get-BoxColours $bitmap $box $origin
             $ratio = Get-ContrastRatio $colours.Text $colours.Ground
-            if ($ratio -lt 4.5) { $low++; Note ("contrast {0}:1 on '{1}'" -f $ratio, $text.Current.Name) }
+            if ($ratio -ge 4.5) { continue }
+            # Small text never shows its true colour in a picture, as its
+            # edges blend into what is behind it, so a short reading is put to
+            # the app, which says what the text is drawn in and over.
+            $drawn = Invoke-Pretend ('colours {0} {1}' -f [int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2))
+            if ($drawn) {
+                $declared = Get-ContrastRatio ([System.Drawing.ColorTranslator]::FromHtml($drawn.fore)) ([System.Drawing.ColorTranslator]::FromHtml($drawn.back))
+                if ($declared -ge 4.5) { Note ("'{0}' reads {1}:1 in the picture; it is drawn {2} on {3}, {4}:1" -f $text.Current.Name, $ratio, $drawn.fore, $drawn.back, $declared); continue }
+                $ratio = $declared
+            }
+            $low++
+            Note ("contrast {0}:1 on '{1}'" -f $ratio, $text.Current.Name)
         }
         Check ($low -eq 0) "all $($texts.Count) pieces of text are 4.5:1 or better"
     }
@@ -189,6 +212,8 @@ function Test-Page([string]$Page, [string]$Theme) {
         $name = $stop.Current.Name
         $box = $stop.Current.BoundingRectangle
         if ([string]::IsNullOrWhiteSpace($name)) { Check $false "has no name: $(Get-Label $stop) at $([int]$box.X),$([int]$box.Y)" }
+        # A control named from content with no text of its own says its type.
+        if ($name -like 'Neap.*' -or $name -like 'Avalonia.*') { Check $false "is named after its code type: $(Get-Label $stop) at $([int]$box.X),$([int]$box.Y)" }
         if ($box.Width -lt $smallest -or $box.Height -lt $smallest) {
             # A control scrolled half out of view reads as short; measure it whole.
             try { $stop.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { Write-Verbose 'it cannot be scrolled' }
@@ -243,22 +268,31 @@ function Test-Page([string]$Page, [string]$Theme) {
     Check ($front -eq [IntPtr]::Zero -or $A::FromHandle($front).Current.ProcessId -ne $script:Proc.Id) 'the window stayed behind other windows'
 }
 
-$pages = @($Parts.Split(',') | ForEach-Object { $_.Trim() })
+$wanted = @($Parts.Split(',') | ForEach-Object { $_.Trim() })
+$headsetFlags = @(if ($Headset -eq 'atlas') { '--atlas' })
+$launches = @(@{ Pages = @($wanted | Where-Object { $_ -ne 'parametric' }); Flags = @('--update') + $headsetFlags })
+if ($wanted -contains 'parametric' -and -not $headsetFlags) { $launches += @{ Pages = @('parametric'); Flags = @('--update', '--parametric', '--wired') } }
 foreach ($theme in 'dark', 'light') {
-    Start-NeapPretend -Theme $theme -Page $pages[0]
-    Connect-Pretend
-    try {
-        # The simulated update's banner arrives a moment after launch and moves
-        # everything below it, so no page is walked until it is there.
-        Wait-Until { Test-Present (Find-Named 'Update and restart') } 15 | Out-Null
-        foreach ($page in $pages) {
-            # Wide again after the last page's narrow window, so the rail is there to open the next.
-            Set-NeapSize 1536 1000 'Home' | Out-Null
-            if ($page -ne $pages[0]) { Open-PageBehind $page }
-            Test-Page $page $theme
+    foreach ($launch in $launches | Where-Object { $_.Pages.Count -gt 0 }) {
+        $pages = $launch.Pages
+        $first = if ($pages[0] -eq 'parametric') { 'equaliser' } else { $pages[0] }
+        Start-NeapPretend -Theme $theme -Page $first -Flags $launch.Flags
+        Connect-Pretend
+        try {
+            # The simulated update's banner arrives a moment after launch and moves
+            # everything below it, so no page is walked until it is there.
+            Wait-Until { Test-Present (Find-Named 'Update and restart') } 15 | Out-Null
+            foreach ($page in $pages) {
+                # Wide again after the last page's narrow window, so the rail is there to open the next.
+                Set-NeapSize 1536 1000 'Home' | Out-Null
+                if ($page -ne $pages[0]) { Open-PageBehind $page }
+                # The editor shows only once the headset's presets are read, a moment after the page opens.
+                if ($page -eq 'parametric' -and -not (Wait-Until { Test-Present (Find-Named 'Equaliser curve') } 30)) { Check $false 'the parametric editor opened' }
+                Test-Page $page $theme
+            }
         }
+        finally { $script:Pipe.Stream.Dispose(); Stop-NeapPretend }
     }
-    finally { $script:Pipe.Stream.Dispose(); Stop-NeapPretend }
 }
 Write-Host "$script:Fails failures"
 exit $script:Fails

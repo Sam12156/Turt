@@ -1,4 +1,6 @@
 using System.Globalization;
+using Neap.Core.Connection;
+using Neap.Core.Firmware;
 using Neap.Core.Settings;
 
 namespace Neap.Services;
@@ -14,6 +16,11 @@ namespace Neap.Services;
 /// modes the Mode button cycles through.
 /// </para>
 /// <para>
+/// Whether the headset's own firmware runs that cycle is read from its flash
+/// each time it connects, since an update or an edit while it was off changes
+/// it. What the flash last said is kept, for the moments it cannot be read.
+/// </para>
+/// <para>
 /// Every change the app makes to noise control goes through here, so that a
 /// change nobody here made can be taken for a press of the Mode button.
 /// Runs on the UI thread, with the headset service's events.
@@ -22,20 +29,23 @@ namespace Neap.Services;
 public sealed class NoiseService : IDisposable
 {
     private readonly HeadsetService _headset;
+    private readonly FirmwareEditService _firmware;
     private readonly NoiseControl _noise;
+    private bool _connected;
 
-    public NoiseService(HeadsetService headset)
+    public NoiseService(HeadsetService headset, FirmwareEditService firmware)
     {
         _headset = headset;
+        _firmware = firmware;
         var saved = AppSettings.Current;
-        // A firmware choice saved while firmware edits were shown is not acted on
-        // where it cannot be seen or changed.
         _noise = new NoiseControl(saved.NoiseBlocking)
         {
             Cycle = ModeButton.CycleOf(saved.ModeCyclesNoise, saved.ModeCycleSkipsOff),
-            HeadsetCycles = Core.Firmware.FirmwareEdit.Released && saved.HeadsetCyclesNoise,
+            HeadsetCycles = saved.HeadsetCyclesNoise,
         };
         _headset.Changed += OnChanged;
+        _headset.StatusChanged += OnStatus;
+        _firmware.Changed += OnFirmware;
     }
 
     /// <summary>The mode, the remembered level or the cycle changed.</summary>
@@ -49,9 +59,6 @@ public sealed class NoiseService : IDisposable
 
     /// <summary>Gets whether the headset's own firmware steps the Mode button through all three modes.</summary>
     public bool HeadsetCycles => _noise.HeadsetCycles;
-
-    /// <summary>Gets the modes in the order the Mode button steps through them.</summary>
-    public IReadOnlyList<NoiseMode> Order => NoiseControl.Order(_noise.HeadsetCycles);
 
     /// <summary>Gets the way noise control was last on, which a press of the mini panel's tile turns it back on to.</summary>
     /// <remarks>Noise cancellation until the headset has been seen in a mode other than off. Kept for as long as Neap runs.</remarks>
@@ -78,32 +85,75 @@ public sealed class NoiseService : IDisposable
     }
 
     /// <summary>Set which modes a press of the Mode button steps through.</summary>
+    /// <remarks>Left at none while the headset's own firmware runs the cycle, as a profile saved on stock firmware can ask for one.</remarks>
     public void SetCycle(NoiseCycle cycle)
     {
         _noise.Cycle = cycle;
+        if (cycle != NoiseCycle.None && _noise.Cycle == NoiseCycle.None)
+            AppLog.Write("noise control: Turt's cycle stays off, as the headset's firmware runs the Mode button's cycle");
         AppSettings.Update(s =>
         {
-            s.ModeCyclesNoise = cycle != NoiseCycle.None;
-            s.ModeCycleSkipsOff = cycle == NoiseCycle.SkippingOff;
+            s.ModeCyclesNoise = _noise.Cycle != NoiseCycle.None;
+            s.ModeCycleSkipsOff = _noise.Cycle == NoiseCycle.SkippingOff;
         });
         Changed?.Invoke();
     }
 
-    /// <summary>Set whether the headset's own firmware steps the Mode button through all three modes.</summary>
-    public void SetHeadsetCycles(bool headsetCycles)
+    /// <remarks>
+    /// Read on every system, though edits are written only where
+    /// <see cref="FirmwareEdit.Released"/> says: a headset edited on one PC
+    /// runs its cycle on every other.
+    /// </remarks>
+    private async void OnStatus(HeadsetStatus status)
     {
-        _noise.HeadsetCycles = headsetCycles;
-        AppSettings.Update(s => s.HeadsetCyclesNoise = headsetCycles);
-        AppLog.Write(headsetCycles
-            ? "noise control: the headset's edited firmware runs the Mode button's cycle"
-            : "noise control: the headset's firmware is stock, so Neap runs the Mode button's cycle when asked");
-        Changed?.Invoke();
+        bool connected = status.Link == Link.Connected;
+        bool justConnected = connected && !_connected;
+        _connected = connected;
+        // Known by the time it connects; a headset Neap cannot name is not read at another's addresses.
+        bool hasEdits = _headset.Model is { } model && FirmwareEdit.For(model).Count > 0;
+        if (justConnected && hasEdits && !_firmware.Busy) await _firmware.ReadFlash();
+    }
+
+    private void OnFirmware()
+    {
+        if (FollowFirmware()) Changed?.Invoke();
+    }
+
+    /// <summary>Takes whether the headset runs the cycle from its flash as last read, and says whether that changed.</summary>
+    private bool FollowFirmware()
+    {
+        if (_headset.Model is not { } model) return false;
+        // An edit made for another headset is not on this one, whatever its firmware is numbered.
+        var edit = FirmwareEdit.For(model).Contains(FirmwareEdit.NoiseCycle)
+            ? _firmware.StatusOf(FirmwareEdit.NoiseCycle)
+            : EditStatus.DoesNotFit;
+        bool cycles = NoiseControl.HeadsetCyclesFor(edit, _noise.HeadsetCycles);
+        if (cycles == _noise.HeadsetCycles) return false;
+        bool cycled = _noise.Cycle != NoiseCycle.None;
+        _noise.HeadsetCycles = cycles;
+        AppSettings.Update(s =>
+        {
+            s.HeadsetCyclesNoise = cycles;
+            s.ModeCyclesNoise = _noise.Cycle != NoiseCycle.None;
+            s.ModeCycleSkipsOff = _noise.Cycle == NoiseCycle.SkippingOff;
+        });
+        AppLog.Write(cycles
+            ? "noise control: the headset's edited firmware runs the Mode button's cycle" + (cycled ? ", so Turt's own is turned off" : "")
+            : "noise control: the headset's firmware no longer runs the Mode button's cycle, so the button turns noise cancellation on and off");
+        return true;
     }
 
     private void OnChanged()
     {
+        // The flash can be read before the headset has reported the firmware version it is judged against.
+        FollowFirmware();
         var before = _noise.Mode;
-        var writes = _noise.Observe(Number(NoiseControl.AncKey), Number(NoiseControl.LevelKey));
+        int? anc = Number(NoiseControl.AncKey), level = Number(NoiseControl.LevelKey);
+        var writes = _noise.Observe(anc, level);
+        // A mode Neap chose is already known here, so this is the headset's own doing: its Mode button, or another app.
+        if (NoiseControl.Of(anc, level) is { } reported && reported != before)
+            AppLog.Write(string.Create(CultureInfo.InvariantCulture,
+                $"noise control: the headset reports {reported} (0x750 {anc}, 0x760 {level}), after {before?.ToString() ?? "no reading"}"));
         if (writes.Count > 0)
         {
             AppLog.Write(string.Create(CultureInfo.InvariantCulture,
@@ -131,5 +181,10 @@ public sealed class NoiseService : IDisposable
         foreach (var write in writes) _headset.SetKey(write.Key, write.Value, hold);
     }
 
-    public void Dispose() => _headset.Changed -= OnChanged;
+    public void Dispose()
+    {
+        _headset.Changed -= OnChanged;
+        _headset.StatusChanged -= OnStatus;
+        _firmware.Changed -= OnFirmware;
+    }
 }

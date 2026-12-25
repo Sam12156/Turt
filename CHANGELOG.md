@@ -6,8 +6,57 @@ holds the evidence behind each claim, and the commit history holds every
 change in detail.
 
 Each change a person could notice gets a line under **Unreleased**, in the
-section it belongs to. At a release, Unreleased takes the version number
-and date.
+section it belongs to. At a release, those lines are bundled by theme
+into a short summary under the version number and date, and the detail
+stays in the commit history.
+
+## Unreleased
+
+Brings in Neap 0.4.0 to 0.5.1. Turt's mini panel keeps its dial, rows and
+frosted glass, and now shows the controls you choose.
+
+### Highlights
+
+- **Atlas Air support.** Turt works with the Turtle Beach Atlas Air on
+  Windows and Linux, and shows only the controls it has.
+- **A true parametric equaliser** for the Stealth Pro II and the Atlas Air.
+  Place each band where you want it and set its width and gain. Import
+  AutoEq and Equalizer APO filters, draw the headset's measured sound
+  against a target and fit one to the other, save presets, and keep a shape
+  in a profile.
+- **Transparency on the Mode button, even with Turt closed.** On Windows,
+  turn on Firmware edits in Settings to change the Stealth Pro II itself.
+  Turt backs up the firmware first, checks every change, and can put it
+  back as it was.
+- **The mix on screen.** On Windows, turning the chat wheel or pressing a
+  mix shortcut shows the game and chat balance in a slim bar at the bottom
+  of the screen.
+- **A mini panel you set up.** Settings → Controls in the mini panel chooses
+  which rows it shows, with Superhuman Hearing and your profile now among
+  them.
+- **Turt updates itself,** on Windows and from its AppImage on Linux:
+  Update and restart downloads the new version, checks it and puts it in
+  place.
+
+### Changed
+
+- The Mode button's cycles follow one order everywhere: off, transparency,
+  noise cancellation. Skipping off still steps between the last two.
+- With the Mode button edit on the headset, Turt's own cycles are not
+  offered, so a press never steps twice.
+- Pre-gain, formerly Loudness boost, goes lower as well as higher.
+- On Windows, when sound or calls go to the wrong device, one button fixes
+  it.
+- The mix's settings are with the mix, under Settings on Home's Game and
+  chat card.
+
+### Fixed
+
+- Neap 0.4.0 to 0.5.1's fixes: a steadier Atlas Air connection, settings
+  that survive a power cut or a locked file, fewer crashes when the headset
+  drops, a screen reader and keyboard reaching more controls, and the
+  Charging Dock's spare battery no longer said to be charging when its slot
+  is empty.
 
 ## 0.3.1 — 2026-10-25
 

@@ -19,8 +19,11 @@
 
     <!--
         A quick tile in the mini panel: the inset's fill, taking the on tint
-        while its setting is on, as Home's cards do. The icon at the top, the
-        name and state at the foot, and the list's arrow in the top corner.
+        while its setting is on, as Home's cards do. The icon at the top, and
+        the name and state at the foot. A tile with a list has its arrow in a
+        target across the top-right corner, beside the icon, as wide as a
+        finger and as tall as the icon's row, so the name and state below keep
+        the tile's whole width even three to a row.
     -->
     <Style Selector="ToggleButton.quicktile">
         <Setter Property="MinHeight" Value="64" />
@@ -46,7 +49,7 @@
         <Setter Property="Foreground" Value="{DynamicResource NeapQuickOnTextBrush}" />
     </Style>
     <Style Selector="ToggleButton.quicktile:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource NeapQuickOnBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NeapTileOnHoverBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NeapQuickStrokeBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource NeapQuickOnTextBrush}" />
     </Style>
@@ -80,31 +83,29 @@
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
     <Style Selector="Button.quickmore">
-        <Setter Property="Width" Value="24" />
-        <Setter Property="Height" Value="24" />
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="36" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Margin" Value="4" />
+        <Setter Property="Margin" Value="1" />
+        <Setter Property="CornerRadius" Value="0,7,0,7" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <!-- The list's arrow sits on the tile, so it takes the tile's text colour while the tile is on. -->
+    <!-- The target sits on the tile, so it takes the tile's text colour while the tile is on, and the tile's own hover. -->
     <Style Selector="c|QuickTile.on Button.quickmore">
+        <Setter Property="Foreground" Value="{DynamicResource NeapQuickOnTextBrush}" />
+    </Style>
+    <Style Selector="c|QuickTile.on Button.quickmore:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NeapTileOnHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource NeapQuickOnTextBrush}" />
     </Style>
     <Style Selector="Button.quickmore PathIcon">
         <Setter Property="Width" Value="12" />
         <Setter Property="Height" Value="12" />
-    </Style>
-
-    <!--
-        Something that cannot be used yet is shown faded, not hidden: a
-        segmented control in a card, such as the sound of Superhuman Hearing
-        while it is off.
-    -->
-    <Style Selector="Border.card Border.segmented:disabled">
-        <Setter Property="Opacity" Value="0.35" />
     </Style>
 
     <!--
@@ -152,9 +153,8 @@
                         <PathIcon Width="{StaticResource NeapIconRow}"
                                   Height="{StaticResource NeapIconRow}"
                                   AutomationProperties.AccessibilityView="Raw"
-                                  Data="{StaticResource IconArrowUp}"
-                                  Foreground="{TemplateBinding Foreground}"
-                                  RenderTransform="rotate(90deg)" />
+                                  Data="{StaticResource IconArrowRight}"
+                                  Foreground="{TemplateBinding Foreground}" />
                     </StackPanel>
                 </Border>
             </ControlTemplate>
@@ -171,6 +171,16 @@
     </Style>
     <Style Selector="Window.touch Button.link /template/ Border#LinkFace">
         <Setter Property="MinHeight" Value="{StaticResource NeapTargetTouch}" />
+    </Style>
+
+    <!-- A link to another page, as quiet as a card: the name on the left, where it goes on the right. -->
+    <Style Selector="Button.rowlink">
+        <Setter Property="Background" Value="{DynamicResource NeapPanelBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NeapCardStrokeBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource NeapRadiusCard}" />
+        <Setter Property="Padding" Value="{StaticResource NeapPaddingCard}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
 
     <!--
@@ -282,15 +292,4 @@
         <Setter Property="MinHeight" Value="0" />
     </Style>
 
-    <!-- A preset in Home's list: a flat row, the chosen one tinted and marked at its left edge. -->
-    <Style Selector="ListBoxItem.preset">
-        <Setter Property="Padding" Value="12,8" />
-        <Setter Property="CornerRadius" Value="{StaticResource NeapRadiusInset}" />
-    </Style>
-    <Style Selector="ListBoxItem.preset:pointerover /template/ ContentPresenter#TileContent">
-        <Setter Property="Background" Value="{DynamicResource NeapPresetHoverBrush}" />
-    </Style>
-    <Style Selector="ListBoxItem.preset:selected /template/ ContentPresenter#TileContent">
-        <Setter Property="Background" Value="{DynamicResource NeapPresetSelectedBrush}" />
-    </Style>
 </Styles>

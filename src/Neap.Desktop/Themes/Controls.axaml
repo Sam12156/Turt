@@ -17,17 +17,33 @@
         <Setter Property="MinWidth" Value="{StaticResource NeapTargetMin}" />
         <Setter Property="Padding" Value="12,8,12,3" />
     </Style>
+    <!--
+        An icon beside a button's words is drawn, not lettered, so the heavier
+        padding above that centres the letters would leave it low; it is raised
+        by half the difference, so it sits centred on the letters. A chip and
+        a link pad evenly, so their icons stay put.
+    -->
+    <Style Selector="Button:not(.chip):not(.link):not(.rowlink) StackPanel > PathIcon">
+        <Setter Property="RenderTransform" Value="translate(0px, -2.5px)" />
+    </Style>
+
+    <!--
+        A list box sits centred in its row, as a button and a field do, rather
+        than at the top, where a taller neighbour leaves it high; and its words
+        get more padding above than below, as a button's do, so they sit on the
+        same line as a button's beside it.
+    -->
+    <Style Selector="ComboBox">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Padding" Value="12,6,0,5" />
+    </Style>
 
     <!--
         Sliders are the toolkit's own, in Neap's colours and sizes through the
         toolkit's names (FluentKeys and Tokens.axaml), so a click anywhere
         along the track, dragging and the keyboard all work as the toolkit
-        makes them. A balance slider, such as the mini panel's game and chat
-        mix, has no side that is more, so neither side of the thumb is filled.
+        makes them, and every slider looks the same.
     -->
-    <Style Selector="Slider.balance /template/ RepeatButton#PART_DecreaseButton">
-        <Setter Property="Background" Value="{DynamicResource NeapDialTrackBrush}" />
-    </Style>
 
     <!--
         A thin busy line: a short stretch of the accent on the slider's track.
@@ -125,8 +141,15 @@
                     <Setter Property="Background" Value="{DynamicResource NeapAccentFillHoverBrush}" />
                 </Style>
             </Style>
+            <!-- Something that cannot be used yet, such as the sound of Superhuman Hearing while it is off, is drawn in the disabled colour, as a switch is. -->
             <Style Selector="^:disabled">
                 <Setter Property="Foreground" Value="{DynamicResource NeapTextDisabledBrush}" />
+            </Style>
+            <Style Selector="^:disabled:checked">
+                <Setter Property="Foreground" Value="{DynamicResource NeapPanelBrush}" />
+                <Style Selector="^ /template/ Border#Segment">
+                    <Setter Property="Background" Value="{DynamicResource NeapTextDisabledBrush}" />
+                </Style>
             </Style>
             <Style Selector="^:focus-visible /template/ Border#Ring">
                 <Setter Property="IsVisible" Value="True" />
@@ -206,10 +229,11 @@
         </ControlTheme>
 
         <!--
-            A switch: a pill track, the accent when on and a soft fill when off,
-            with its On or Off word beside it.
+            Every switch: a pill track, the accent when on and a soft fill when
+            off, with its On or Off word beside it. The words are set for every
+            switch at startup, from the resource file.
         -->
-        <ControlTheme x:Key="NeapSwitch" TargetType="ToggleSwitch">
+        <ControlTheme x:Key="{x:Type ToggleSwitch}" TargetType="ToggleSwitch">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource NeapTextBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />

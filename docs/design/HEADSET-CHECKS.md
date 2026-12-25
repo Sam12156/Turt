@@ -53,6 +53,23 @@ a headset it can no longer reach.
 16. **Tray icon:** sharp and readable at the tray's size, in a light and a
     dark taskbar.
 
+## Mix overlay
+
+45. **The wheel, over a game:** with a game in a borderless window in front,
+    turn the chat wheel. The mix shows at the foot of the screen, the game
+    keeps the mouse and keyboard, a click where the overlay sits reaches the
+    game, and it goes about a second and a half after the wheel stops.
+    *Passed 5 November 2026: over Moonlighter 2 in a window, through the Charging Dock; the pill showed and its mark moved with the wheel, and a click on it reached the game.*
+46. **With the system's volume:** turn the volume and chat wheels together.
+    Windows' own volume flyout and the overlay both show, neither over the
+    other.
+    *Passed 5 November 2026: both showed, apart, and the overlay is the smaller.*
+47. **Exclusive full screen:** in a game set to exclusive full screen, turn
+    the wheel. Nothing shows, and the game stays in full screen.
+48. **Started at sign-in:** after a restart, before opening Neap's window,
+    turn the wheel over a game. The overlay shows.
+    *Passed 5 November 2026: started with `--startup` into the notification area, no window opened; the overlay showed over the game.*
+
 ## Look
 
 17. **Flat look:** on your own screen, every control still reads as one with
@@ -125,3 +142,84 @@ plugged in again; the headset's lights read as before throughout.
     II, allow Neap's access rule when it asks. Leave the headset idle for ten
     minutes, then change a setting: the headset answers without Neap
     restarting the transmitter.
+
+## Parametric equaliser
+
+31. **Reset by Swarm II:** with parametric on and a shape you can hear, close
+    Neap, update or Recover the headset in Swarm II (this rewrites its
+    firmware: the owner decides), then open Neap, on the dock or the cable.
+    The Equaliser page says Swarm II reset the equaliser and Parametric is
+    off, and the sound is the stock equaliser's. Press Turn on there: the
+    shape plays again.
+32. **Another app's change:** in Parametric, change a slider or choose a
+    preset in the phone app. Neap switches to Bands, shows the phone's curve,
+    says another app changed the equaliser, and the sound matches the phone.
+    Back to Parametric brings the shape back. Do it again with Neap closed,
+    then open Neap: it shows the same.
+33. **Mode button, preset step:** set the Mode button to step through game
+    presets, then press it while in Parametric. Note whether the bands move.
+    If they do, Neap must block the step or follow it.
+34. **Turn on and off from the Equaliser page, through the dock:** with only
+    the dock connected, choose Parametric, confirm, and shape a band; then
+    press Turn off. Each says nothing is wrong, the sound follows, and Swarm
+    II's presets play as before after Turn off.
+35. **Compare in Parametric:** with a shape you can hear, hold Compare. The
+    headset plays flat and the curve is drawn muted; let go and the shape
+    plays again. Hold it and switch to another window: the shape comes back.
+36. **Bands and back:** in Parametric with a shape, switch to Bands, then back
+    to Parametric. The sound matches the screen each time, with nothing of
+    the Bands preset under the shape.
+
+## Firmware edits, before they are released
+
+Neap's own writer is built: it reads each mod's state from the flash, finds
+the chip's download mode, writes with SP2Tools' proven program and reads every
+write back. `FirmwareEdit.Released` stays off until these pass on the owner's
+headset, run from a local build with `Released` set on (never committed),
+one at a time, with SP2Tools' recovery kit at hand. Each write needs
+the owner's go first.
+
+**Before each of these checks,** run `tools\ui\prepare-headset-check.ps1`
+and start the check only when it ends with 0 failures. It publishes the test
+build with both switches on and puts the source back, opens that build and
+confirms the Firmware page and its edits are there, and says how the headset
+is connected. A build or script mistake then shows on the desk, never as a
+request to the owner (3 November 2026: three such mistakes cost the owner
+round trips).
+
+**Checks 40 and 41 run together** with `tools\ui\headset-sequence.ps1` (4 November 2026): one copy of the app for both, the test build published only when the source changed, and a stop at the first result that is not the one expected. `-Pretend` runs the same steps on the pretend headset.
+
+**The headset need not be on to apply** (3 November 2026). Neap remembers what
+it last saw of the headset (model, firmware, battery, each edit's state) for
+30 minutes, so the person can switch it off first. With the headset off, every
+section an edit touches is read in download mode and only those that differ
+are written. A headset Neap has not seen since it started asks to be switched
+on once.
+
+37. **Status, read live:** open the Firmware page with the headset on the dock,
+    then on the cable. Each edit reads as it is on the headset (both active on
+    the owner's), and the app log lists each edit's state.
+38. **Download mode found (no write):** start applying with nothing to change
+    held back by Cancel at the plug-in step; switch the headset off and plug
+    in. Neap reaches the chip; Cancel; the headset starts by itself about half
+    a minute after unplugging.
+39. **One edit off, then on:** untick the light edit and apply. One plug-in;
+    each step done; the light blinks again on disconnect; the page reads it as
+    factory. Then tick it and apply: it reads as active and the light stays
+    off on disconnect.
+    *Passed 3 November 2026: on, then off, each ending Done with the read back matching (SP2Tools F321, F322).*
+40. **Both edits at once:** restore to stock, then tick both and apply. Three
+    sections in two plug-ins (Neap asks to unplug and plug in again between them); both read as active; the Mode button cycles
+    with its tones and the light stays off.
+    *Passed 4 November 2026: three sections in two plug-ins, each read back as written; Done with both edits active (SP2Tools F323).*
+41. **A backup restored:** restore the newest backup of the light section. It
+    reads back, and the page shows the light edit as the backup holds it.
+    *Passed 4 November 2026: the light section's newest backup restored and read back; Restored, light factory, noise cycle active (F323).*
+42. **Unplugged part way (owner's choice, with the recovery kit ready):** pull
+    the cable during Write. The page says the step failed; the next apply's
+    check finds the section, and if the headset will not start, SP2Tools'
+    `brom_restore.py` or the backups bring it back.
+43. **Swarm II recovery:** after Recover in Swarm II, the page reads both
+    edits as factory (the new code left behind is not called).
+44. **Linux:** on a Linux PC, the chip's download mode is found as
+    `/dev/ttyACM*` and read without root once the udev rule is in place.

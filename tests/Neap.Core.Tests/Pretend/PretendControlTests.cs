@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using System.Text.Json;
 using Neap.Core.Connection;
+using Neap.Core.Firmware;
 using Neap.Core.Pretend;
 
 namespace Neap.Core.Tests.Pretend;
@@ -68,6 +69,26 @@ public class PretendControlTests
         Assert.True(Reply(control, "page audio").GetProperty("ok").GetBoolean());
         Assert.False(Reply(control, "page nowhere").GetProperty("ok").GetBoolean());
         Assert.Equal(["audio", "nowhere"], opened);
+    }
+
+    [Fact]
+    public void AnActionNamesItsControlByIdAndCarriesTheRestAsItsValue()
+    {
+        var (_, control) = Make();
+        Assert.False(Reply(control, "act toggle noise_gate").GetProperty("ok").GetBoolean());
+
+        var acts = new List<(string, string, string?)>();
+        control.Act = (verb, id, value) =>
+        {
+            if (id == "missing") throw new ArgumentException("nothing with the automation id 'missing'");
+            acts.Add((verb, id, value));
+        };
+
+        Assert.True(Reply(control, "act toggle noise_gate").GetProperty("ok").GetBoolean());
+        Assert.True(Reply(control, "act select output_format 24-bit, 96 kHz (Studio quality)").GetProperty("ok").GetBoolean());
+        Assert.False(Reply(control, "act toggle missing").GetProperty("ok").GetBoolean());
+        Assert.False(Reply(control, "act toggle").GetProperty("ok").GetBoolean());
+        Assert.Equal([("toggle", "noise_gate", null), ("select", "output_format", "24-bit, 96 kHz (Studio quality)")], acts);
     }
 
     [Fact]
@@ -187,6 +208,32 @@ public class PretendControlTests
     }
 
     [Fact]
+    public void ColoursAtAPointThatIsNotANumberIsAnsweredAsAnError()
+    {
+        var (_, control) = Make();
+        control.Colours = (_, _) => null;
+
+        var reply = Reply(control, "colours 10 x");
+
+        Assert.False(reply.GetProperty("ok").GetBoolean());
+        Assert.Contains("'x'", reply.GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(IOException))]
+    public void APictureThatCannotBeSavedIsAnsweredAsAnError(Type thrown)
+    {
+        var (_, control) = Make();
+        control.Picture = _ => throw (Exception)Activator.CreateInstance(thrown, "the file cannot be written")!;
+
+        var reply = Reply(control, "picture C:\\Windows\\list.png");
+
+        Assert.False(reply.GetProperty("ok").GetBoolean());
+        Assert.Equal("the file cannot be written", reply.GetProperty("error").GetString());
+    }
+
+    [Fact]
     public void ProgramsStartAndCloseByName()
     {
         var (_, control) = Make();
@@ -201,6 +248,24 @@ public class PretendControlTests
     [Fact]
     public void ClosingAProgramThatIsNotRunningIsRefused() =>
         Assert.False(Reply(Make().Item2, "stop Nothing").GetProperty("ok").GetBoolean());
+
+    [Fact]
+    public void ARecoveryPutsTheFactoryFirmwareBackAndLeavesAnEditsNewCode()
+    {
+        var (headset, control) = Make();
+        var factory = new PretendFlash();
+        int light = FirmwareEdit.LightOffWhenDisconnected.Sectors[0];
+        int call = FirmwareEdit.NoiseCycle.Sectors[1];
+        int code = FirmwareEdit.NoiseCycle.Sectors[0];
+        byte[] edited = Enumerable.Repeat((byte)0x5A, FirmwareEdit.SectorSize).ToArray();
+        foreach (int sector in new[] { light, call, code }) headset.Flash.Write(sector, edited);
+
+        Assert.True(Reply(control, "recover").GetProperty("ok").GetBoolean());
+
+        Assert.Equal(factory.Read(light), headset.Flash.Read(light));
+        Assert.Equal(factory.Read(call), headset.Flash.Read(call));
+        Assert.Equal(edited, headset.Flash.Read(code));
+    }
 
     [Fact]
     public void TheProgramsPlayingToTheHeadsetAreRunning() =>

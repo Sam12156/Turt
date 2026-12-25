@@ -5,113 +5,186 @@ and the commit that did it says so. Each line says what is wrong or wanted,
 not how to fix it. Items needing the headset say so. When the project moves
 to GitHub, these become issues.
 
-## Next, after 0.2.0 (released 8 October)
+The list is grouped by the sitting that would do the work, so one pass can
+clear several lines. Each group says what it needs. A line belongs to one
+group only; a line that touches two says so in its text.
 
-- **The Charging Dock's ring: can a microphone be stopped turning it white?
-  A desk investigation, with no device touched.** "Keep high-resolution
-  audio" was taken out of 0.3.0 (DECISIONS.md, 23 October). A USB capture
-  shows the dock turns the ring white when the PC starts the microphone
-  stream (48 kHz) and purple only when a playback stream starts at 96 kHz
-  (FINDINGS.md, "What the dock is sent when the ring turns white"). To find
-  out: which code in the dock's firmware turns a stream start into a ring
-  colour; whether any setting stops a microphone start changing it (SP2Tools
-  has two unproven candidates: the LED mode byte, NVKey `0xF607`, and the
-  RAM-only kvp `0x20`); and whether it is only a flash patch, which has no
-  proven recovery for the dock. SP2Tools has no map of the dock's ring code
-  and its dock image and Ghidra project were not in its folder on 23 October,
-  so they have to be found or rebuilt first. Rate every option before
-  touching the device. If the feature returns: reset only while something is
-  playing, and reword its text to what is known. Windows keeps sending
-  24-bit 96 kHz to the dock while the ring is white; not known: whether the
-  dock's radio link to the headset changes with it. Needs the headset only
-  to check what the desk work finds.
+## 1. Desk work, no headset and no screen
 
-- **Before the next public release: the Atlas Air carries only what its
-  tester confirmed.** Its test build has every function, writes included
-  (see DECISIONS.md). Before a release, set its list of functions, and
-  whether its settings may be changed, to what the tester confirmed on
-  GitHub issue 1.
+Needs only the code and the tests. Safe to do in one go.
 
-- **The max loudness boost, what is left to check.** Confirmed on one Stealth
-  Pro II through the dock (17 October): louder at +6 dB, kept across a power
-  cycle, back to stock at +0 (`tools\ui\run.ps1 hardware -Parts WVZ`). Still
-  to check: distortion and loudness above +6 dB, up to the +18 dB cap (the
-  headset at +6 dB), with the equaliser or Superhuman Hearing up; and the
-  headset wired by USB-C and through the USB Transmitter.
-  Other headsets are never sent the command. Needs the headset. GitHub issue 6.
+- **The saved parametric presets check fails on the hidden desktop.**
+  `tools\ui\run.ps1 parametric-presets` passes on the screen, every step (12
+  November), so the app is right. Through `tools\pretend-quiet.ps1` its
+  Rename step fails at "it asks for a name": Rename is chosen from the More
+  menu straight after the picker's list is opened and closed and Save is
+  pressed. Opening More and choosing Rename by themselves work there. Tried
+  without effect: choosing the menu item inside the practice run, and
+  waiting for the list to read as closed. Until it is found, run this check
+  on the screen for a release.
 
-- **Screen reader on both systems.** Narrator on Windows and Orca on Linux
-  have not been run on the new app.
-- **A screen reader cannot hear a profile's apps.** On the Profiles page,
-  the line under each profile listing its apps, and whether one switches
-  only on the microphone, never reaches a screen reader.
-- **The Linux AppImage on more than the Steam Deck.** GitHub builds it and the
-  tests pass on Linux, but it was last run by hand before the late interface
-  changes. Other distributions and a Wayland-only desktop are untested.
+### From the review of 0.5.0's new features (13 November)
+
+Found by reading the code, the confirmed ones followed end to end; the rest
+say so. The seven worst were fixed before the tag.
+
+- **Two headsets on one PC lose Parametric.** Parametric's on, firmware and
+  seen gains are kept per PC, not per headset, so connecting the other
+  headset says Swarm II reset the equaliser and turns Parametric off
+  *(confirmed)*. Presets, the shape and equaliser backups are shared too,
+  and the backups don't say which headset they came from.
+- **A Parametric edit made while the headset is away is lost without a
+  word,** and the screen keeps showing a shape the headset doesn't have
+  *(confirmed; also so in 0.4.0)*.
+- **Mix shortcuts with no chat app chosen** are still taken from every
+  other program while they move nothing; the card now says they need a chat
+  app, but they could let the keys go until one is chosen.
+- **Firmware edits, an edit whose state is unknown:** nothing is ticked, so
+  Apply would remove an installed edit, and the question before it doesn't
+  say which edits go on or off *(not yet verified)*.
+- **Firmware edits, every failure ends the same:** a run that wrote nothing
+  and one whose put-back also failed both say "The change didn't finish".
+- **Firmware edits, the Settings switch turned off with edits on the
+  headset:** the page goes, Controls loses its way there, and nothing says
+  the edits are still on.
+- **Firmware edits, the run card at the smallest window** may push Close out
+  of view *(not measured)*.
+- **Atlas Air, no measurement:** Auto-EQ is hidden with no word, a target
+  is drawn alone, and a measurement loaded for the Stealth Pro II stays
+  chosen. The screen checks cover Parametric's turn-on on the Atlas Air,
+  not editing, Compare or presets.
+- **The test tone** can play in the other headset when both are plugged in
+  *(not verified)*.
+- **The mix bar shows on the main screen only,** so a game on another
+  screen sees nothing (DECISIONS.md already says when to revisit).
+- **Screen readers and the mix:** nothing is announced when the mix moves,
+  and a refused shortcut's warning stays in a key's help text after it is
+  fixed *(the second confirmed)*.
+- **Noise control checks the firmware on every headset report.** It runs
+  so the edit's state is judged once the firmware version arrives, which
+  can be after the flash read; cheap, but it runs on every volume, battery
+  and wheel report.
+- **The Firmware page reads each listed backup file** on every redraw of
+  the list, on the window's thread, to say what it holds.
+- **Two Stealth Pro IIs, one edited:** connecting the edited one turns
+  Neap's own Mode button cycle off for the other for good.
+- **Some screen checks still wait 2 s per action.** On the desktop
+  `tools\pretend-quiet.ps1` makes, an action carried into the app by UI
+  Automation lands exactly 2.00 s later (on the visible desktop, under
+  0.05 s). The walk, `Press`, `Open-Page` and the menus act from inside the
+  app over the practice pipe instead, but about 25 direct calls in the
+  `tools\ui` checks (sliders, text and lists in `firmware`, `parametric-*`,
+  `align` and others) still go through UI Automation.
+
+## 2. A screen sitting on Windows
+
+Needs the screen on, and Windows switched into a high contrast theme and back.
+`tools\ui\looks.ps1` covers the pages as drawn by default; the rest is by eye.
+
+- **High contrast, changing while Neap is open.** Neap kept the colours it
+  read when it started. It now reads them again on each change (26 October),
+  not yet seen: switch high contrast themes with Neap open and check the
+  colours follow. Then add a line to the changelog and clear this one. While
+  in high contrast, also look at the update banner, the notes dialog, the
+  Settings card and the Profiles page, which have not been seen there.
 - **Seen on screen, not yet:** the drop-down fade, the flyout lists on the
-  profile bar and spatial sound after their fix, the low, charging and weaker
-  signal colours on Home, and the narrowest layout with the menu folded.
+  profile bar and spatial sound after their fix, the low and weaker signal
+  colours on Home (charging and strong were seen on 26 October), and the
+  narrowest layout with the menu folded.
+- **The chat app list on screen** in light and high contrast, and the screen
+  checks' new steps for it, which have not had a full run.
+- **The tray icon's menu** in light and dark, on screen.
+- **Alignment, not re-measured since the 30 October fix:** the mini panel,
+  dialogs and open lists in light and high contrast (`run.ps1 align`).
+- **Why pictures sometimes come out black.** Not settled: the screen turns
+  off after five idle minutes, but some black pictures came while the PC was
+  in use. The deciding test: log lit or dark against idle time for six
+  minutes with no input.
+- **Interface leftovers.** The Default profile row has a few pixels more room
+  below its drop-down than above it; Delete on a profile is a plain icon,
+  not drawn as destructive (it asks for confirmation first).
+
+## 3. A headset sitting with the owner
+
+Needs the headset on the Windows app, and the owner present. Run
+`tools\ui\run.ps1 hardware` first.
+
+### To check
+- **A firmware read that comes back wrong, read again.** Once, straight
+  after the headset reconnected, an edit that was intact read as Changed (13
+  November). A read that fits neither the factory's bytes nor the edit's is
+  now asked a second time; not yet seen to catch one. Watch the app log for
+  "so it is read again", and for a Changed that outlasts it.
+- **Atlas Air after a power cycle, in Parametric.** Its ten-band gains are
+  not kept through a power cycle; if they come back changed, Neap would take
+  it for another app and leave Parametric each session *(read from the
+  code, not seen)*.
+- **Atlas Air, Superhuman Hearing after a Parametric change.** Its firmware
+  turns Superhuman Hearing off after an equaliser change; Neap reads it
+  again after a ten-band change only, so it may show On when it is off.
+- **The mix bar over a game in full screen** that Windows reports as busy
+  rather than full screen, as its full-screen optimisations can: the bar
+  may show over it *(not seen)*.
+- **Neap's own cycle in its new order, by ear.** It now steps off,
+  transparency, cancelling, and goes to transparency by turning the level
+  down after the headset has turned noise cancellation on. Tests and
+  practice runs only: it needs a headset on factory firmware, which the
+  owner's is not while the edit is on. Listen for how long noise
+  cancellation is heard on the way into transparency.
+- **The firmware's cycle comes back at full strength.** The edit sets noise
+  cancellation to 100 on the step from transparency, whatever Strength was
+  set; Neap's own cycle puts the Strength back. Decide whether Neap puts it
+  back while it runs.
+- **Does CrossPlay report its presses?** Unknown.
+- **The spare battery** on the Charging Dock's panel: out, in, and gone
+  on the USB Transmitter.
+- **What the equaliser plays, measured properly.** Nothing about it has a
+  trusted measurement: the 28 September one used a desk microphone on an
+  unsealed ear cup (FINDINGS.md). Wanted, with a sealed, calibrated setup:
+  one band at a time against the filter model, all ten bands raised
+  together, Parametric's bands against its drawn curve, and whether the most boost
+  the bands allow distorts.
 - **Settling time.** After a few more battery swaps, read the app log's
   battery lines and tighten the rule that shows "Settling…". Also see the
   headset's own bolt on its USB-C cable.
-- **Interface leftovers.** The New profile button could sit at the right and
-  drop under the note in a narrow window; the Default profile row has a few
-  pixels more room below its drop-down than above it; Delete on a profile is
-  not drawn as destructive.
-- **Updating from 0.1.0 and from 0.2.0 on an installed copy** has not been
-  run against a real release; the first update will be the test.
+- The headset's connection handle has no safety net if it is ever dropped
+  without being closed.
 
-## Bugs
-
+### Bugs seen once
+- A preset named "1" with flat bands appeared on the headset after a save
+  cut short by unplugging the Charging Dock (30 October). Saving is three
+  writes, the name last; whether a save stopped part way leaves a preset the
+  headset names itself is unproven and needs a save interrupted on purpose.
+- Opening the Equaliser page once read every game slot as empty while the
+  headset counted one preset, so saving was refused with "Try again" and no
+  way to try again but leaving the page. The next read was right.
 - The chat mix does not move when the wheel is turned, on the Windows app,
-  with the headset connected. Seen once; the conditions are not yet pinned
-  down. Needs the headset.
-- After the headset's link dropped and came back several times, the profile
-  spinner never finished and the microphone button could not be used. A
-  second program asking the same transmitter at the same time may have caused
-  the drops; not yet reproduced without one. Needs the headset.
+  with the headset connected. Seen once; 0.3.0 fixed a wheel stuck at the
+  middle, which may be this. Check on the headset before closing.
 - Neap showed the headset as off for 30 hours, over restarts of Neap and the
   PC and a switch off and on, while sound played through the Charging Dock.
   Only unplugging the dock and plugging it back in brought it back. Whether
   the dock stopped answering or answered with something Neap could not read
-  is not known; the log now records which, the next time. Needs the headset.
+  is not known; the log now records which, the next time.
 - With the cable in, unplugging the Charging Dock left the headset silent
   until it was switched off and on, while Neap showed it connected. Seen
-  once. Needs the headset.
-- On Linux, a transmitter whose replies come only on its interrupt pipe can
-  read as silent for as long as it stays open, if one direct reply comes back
-  empty but not all zeros. From the 0.3.0 code review; not seen on a device.
-- Switching Windows into high contrast, or between high contrast themes,
-  while Neap is open keeps the colours Neap read when it started.
-- The game equaliser's Bands and Parametric choice may show neither as
-  chosen after a headset change, as the hidden microphone panel's buttons
-  share its group. From the 0.3.0 code review; not reproduced, as the page
-  drawn in parametric mode showed it chosen.
-- A session recording writes both outputs every second when two of the
-  headset's outputs share a name. Whether Windows gives them the same name
-  is not confirmed.
-- Before the firmware page is released: ticking an edit, or restoring a
-  backup, rebuilds the list and drops keyboard focus; and progress is drawn
-  from the writer's own thread, which a real writer would not allow.
-- Before the Atlas Air is released: unmuting from Neap before the headset's
-  settings are read throws away the mic monitoring level kept from the mute,
-  so monitoring stays at nothing.
+  once.
 
 ### Known limits, recorded rather than fixed
-
 - With both transmitter lights amber, no sound can still show as connected.
 - At power-on, a transmitter's stale answer can show the wrong transmitter
   for about 16 seconds.
 
-## Features
+## 4. Research on the headset (go-ahead needed for each experiment)
 
-- **Fewer words in the messages the state audit left long** (23 October):
-  the routing notices, up to 26 words; the Linux access messages, about 45;
-  and the folded sections' titles, such as "The audio format, power,
-  firmware, serial number and everything the headset reports".
-- **Say when the headset's settings ride on a transmitter that isn't
-  carrying its sound.** With sound on one transmitter and settings on
-  another, nothing tells you that unplugging the second loses the settings.
+Needs the headset, and for the first line two transmitters. Look in SP2Tools
+first and say how sure each finding is.
+
+- **Is Strength under 50 transparency?** SP2Tools reads in the firmware that
+  a noise cancellation level under 50 lets the room in at a varying gain,
+  and only 50 and over cancels *(read from the code, not heard)*. Neap calls
+  1 to 100 Strength and only 0 transparency. Listen at 49 and 50; if so, the
+  slider and the three modes need another look.
 - **Move the headset between PCs without switching it off and on.**
   *High priority.* The headset keeps its settings on the transmitter it was
   switched on with, and CrossPlay moves only its sound, so after moving
@@ -122,178 +195,133 @@ to GitHub, these become issues.
   unplugged or switched off. Research first: whether the headset has any way
   to be told to move its settings, and how Swarm II behaves in the same
   situation. The transmitter slots' selection writes are known to be
-  unsafe, so each experiment needs the owner's go-ahead. Needs the headset
-  and two transmitters. Until then the note for a headset that is not
-  connecting says to switch it off and on after moving it.
-- **Profile hotkeys.** Switch profiles from the keyboard, as the mix can be.
-- **Dolby Access's own profiles from Neap.** Offer Dolby Access's profiles
-  (Game, Movie, Music, Voice) from Neap, and turn each one's own equaliser
-  off when it's chosen, so it never doubles up with the headset's own.
-  Confirmed each profile keeps its own equaliser value, so this is worth
+  unsafe, so each experiment needs the owner's go-ahead. Until then the note
+  for a headset that is not connecting says to switch it off and on after
+  moving it.
+- **Renaming the headset**, as Swarm II can. Neap neither shows nor changes
+  the headset's name. Needs the headset: that the new name is kept, and
+  where else it appears.
+- **Protocol unknowns.** Seventeen values the headset reports are not yet
+  matched to anything (see [FINDINGS.md](FINDINGS.md)); whether the charging
+  flag means charging, or only powered by the cable; 32-bit audio formats
+  are assumed to be floating point.
+- **Equaliser boosts with Pre-gain raised.** SP2Tools reads an
+  active compressor after the equaliser (threshold −10 dB, ratio 100:1,
+  make-up +7 dB, live over the same route) that squashes a 0 dBFS tone by
+  about 4, 7 and 10 dB at +6, +9 and +12 dB of boost, so a boost mostly
+  raises compression, not level (read from the code, not proven), and the
+  Pre-gain raises the level going into it. On a headset with
+  Pre-gain raised, measure a bass boost and all ten bands at
+  +9 dB for compression or clipping, against the same at stock, with the
+  sealed setup above. If it squashes, Pre-gain or the equaliser may need to
+  say so. Needs the headset and a recording microphone.
+- **Game and chat mix in the dock, natively.** Neap mixes in software today
+  (per-app volumes). The dock's firmware has a second stereo playback
+  function, off in every mode it runs, that would show Windows separate Game
+  and Chat endpoints, so any chat app could play to Chat and the wheel would
+  set a mix ratio, with no app list and no polling. Not known: whether the
+  dock sends that second stream to the headset and mixes it (its chat-mix
+  code is gated to Xbox), and whether the dock can keep its USB identity
+  while doing it, which Neap needs to find it. The live switch changes the
+  identity and undoes itself at a power cycle; a lasting one is a 2-byte dock
+  flash patch. SP2Tools has both parked (`W1` the live test, `W2` the patch).
+  The brief is `knowledge/neap-asks-dock-chat-mix.md` there: desk questions
+  first, then the one experiment when the owner chooses it. Needs the
+  headset and dock, with Neap closed for the test.
+- **Bass and treble boost levels**, if the headset turns out to have them.
+- **Dolby Access's own profiles from Neap** (parked). Offer Dolby Access's
+  profiles (Game, Movie, Music, Voice) from Neap, and turn each one's own
+  equaliser off when it's chosen, so it never doubles up with the headset's
+  own. Confirmed each profile keeps its own equaliser value, so this is worth
   building. Parked for now: no public way in from an unpackaged app, and
   the one working method needs a Windows permission this machine currently
   refuses even to an administrator. Neap currently only asks the person to
   turn Dolby Access's equaliser off themselves, wherever Dolby Atmos is
-  offered.
-- **Superhuman Hearing's type as buttons** rather than a drop-down, as the
-  Mode button's jobs are shown.
-- **Quick panel from the taskbar.** A small panel for mid-game controls (mix,
-  mute, noise control) without opening the window. Eventual; Home is its
-  model.
-- **Renaming the headset**, as Swarm II can. Neap neither shows nor changes
-  the headset's name. Needs the headset: that the new name is kept, and
-  where else it appears.
-- **An installer**, beyond the zip. Per-user, so the in-app updater keeps
-  working: Windows keeps Program Files locked, and the updater never runs
-  elevated.
-- **Microsoft Store distribution.**
+  offered. Dead end, not worth retrying: its two halves talk over a private
+  app-service channel (`SyncProfile` in its log) that only a packaged app can
+  join. The working method is its settings file (an offline registry hive in
+  its `LocalState\Settings`). Before retrying the write, sign out and in once,
+  or look for security software blocking the "back up / restore files"
+  privileges; then confirm in Dolby Access itself that the profile shows Off,
+  since a value that reads back is not proof.
+- **Volume stops following Windows after sleep** (issue #6, one of five
+  complaint groups). After the PC sleeps, the Windows slider moves and the
+  headset's volume doesn't, until the transmitter is replugged. Swarm II has
+  no sleep or resume handling at all, so Neap detecting the mismatch and
+  re-asserting the volume, possibly over the HID button-volume path
+  (`AppkeyCode` `0x0A`/`0x0B`, which Neap doesn't speak yet), would be new.
+  Reproduce first: sleep, wake, then compare the Windows slider with a raw
+  `0x0A`. The other groups are out of reach: "too quiet even at maximum" is
+  the hardware ceiling (both apps use the system volume; only pre-gain helps),
+  and call volume and phone spikes are on the Bluetooth path to the phone.
+
+## 5. A Linux sitting
+
+Needs a Linux machine or the WSL distros, and for the Deck lines the Steam Deck.
+
+- **The Linux AppImage on more than the Steam Deck.** GitHub builds it and the
+  tests pass on Linux, but it was last run by hand before the late interface
+  changes. Other distributions, a Wayland-only desktop, GNOME with its
+  notification-area extension, an Orca pass, and a real "headset access
+  refused" system (a Deck that already has the rule cannot show it) are
+  untested.
+- **Parametric on Linux with a real headset.** Turning it on writes the
+  headset's stored equaliser record, proven through the dock on Windows (28
+  October) and not yet tried on Linux. Sharing the dock with the WSL distro
+  needs one administrator prompt at the PC.
+- **The mix overlay on Linux.** On Windows the mix shows on screen as the
+  wheel or the keys move it; on Linux it is not made yet. Needs a window that
+  never takes the keyboard, lets clicks through and stays away from a game
+  that has the screen, under X11 and Wayland.
 - **Gaming Mode on the Steam Deck.** Neap runs in desktop mode only. Wanted:
   the mix, the chat wheel and the headset's controls working while a game
   runs in Gaming Mode, with no window to open. Needs the Deck.
-- **More ways to get it on Linux.** Flatpak, `.deb` and `.rpm` packages
-  (a package would install the headset rule, so the password prompt is never
-  needed), an Arm build, and one for musl distributions such as Alpine. On
-  request.
-- **In-app updates on Linux.** Today Neap says a newer version is out and
-  opens the page. An AppImage can be updated in place with a delta update tool
-  (AppImageUpdate); worth doing if people ask.
-- **Linux checks not yet done.** A screen reader (Orca) pass, a Wayland-only
-  desktop, GNOME with its notification-area extension, and a real "headset
-  access refused" system, which a Deck that already has the rule cannot show.
-- **A shared connection to the sound server on Linux.** Neap opens a fresh
-  connection to the sound server for every question, about every five seconds
-  while idle. One long-lived connection would do, with the caution that calls
-  then queue if the server stalls. Measure on the Deck first (processor and
-  battery); not yet measured.
-- **Give a hidden app's memory back on Linux.** Windows hands back what a
-  hidden app is not using; the Linux build keeps what its runtime holds.
-  Measure on the Deck before building anything.
-- **Faster start-up.** The new app starts in about 1.5 seconds against the old
-  app's 0.8 on the same PC. Compiling it ahead of time would cut that at the
-  cost of a bigger download; measure before and after.
-- **Global shortcuts that reach native Wayland programs.** The keys work while
-  an X program (most games) is in front; the desktop portal for global
-  shortcuts would reach the rest, when the desktops people use support it.
-- **Other Swarm II headsets.** The Stealth 600 Gen 3, 700 Gen 3, 500 and
-  Atlas Air share the Stealth Pro II's platform. Each needs an owner to
-  capture its settings and run the checks, so ask for help once public.
-  The 600 Gen 3 first. Screens need to show only what a headset has.
-- **Help add this headset.** When Neap finds a Turtle Beach headset it does
-  not support, it offers to read it and save the result, with the headset's
-  name and transmitter addresses removed and the contents shown before
-  anything is shared, then opens a filled-in GitHub issue to attach it to.
-  Later, a guided version that watches while the owner changes settings in
-  Swarm II, to match each value to its control.
+- **Linux packages and updates, on request.** Flatpak, `.deb` and `.rpm`
+  packages (a package would install the headset rule, so the password
+  prompt is never needed), an Arm build, and one for musl distributions such
+  as Alpine. The AppImage updates itself from 0.4.0; a package would update
+  through the system's own tools instead.
 
-## Checks with the headset
+## 6. Another headset: the Atlas Air and the rest
 
-The checks themselves are in [CONTRIBUTING.md](CONTRIBUTING.md). Owed:
+Needs the testers' replies on GitHub issue 1, not the owner's headset.
 
-- **The rest of the hardware list**, on the new app. `run.ps1 hardware` has
-  covered noise control, the audio format, the mix and its shortcuts,
-  recovery after the app is ended, the spare battery's reading and starting
-  at sign-in (7 Oct). Still by hand: unplugging and switching to see each
-  connection state, the wheel, the Mode button, hearing a mode or a format,
-  a game in front for the shortcuts, a real sign-out, saving and deleting
-  equaliser presets, and updating from an installed copy.
-- **High contrast.** The fixes for it have not been seen on screen.
-- **The tray icon's menu** in light and dark, on screen.
-- **Does CrossPlay report its presses?** Unknown.
-- **The lights:** the USB Transmitter's second light, and the lights while
-  sound and settings are on different transmitters.
-- **Settings while presets load.** Open the Microphone page and change a
-  setting at once: it takes effect within about a second. Every saved
-  preset is still listed on both equaliser pages, many times over: a read
-  now waits a moment after a write, and a lost read would hide a preset.
-- **The mix's edge cases:** an app with several audio sessions, the chat app
-  not running yet, and Discord restarting mid-call.
-- **A profile saved straight after opening Neap.** Open Neap, save a
-  profile from Home at once, switch to another and back: does the
-  equaliser come back, and does the bar stay un-Edited?
-- **The spare battery** on the Charging Dock's panel: out, in, and gone
-  on the USB Transmitter.
-- **Two chat apps at once**, Discord and Teams say: both follow the chat
-  side, and clearing the last puts every volume back.
-- **The chat app list on screen** in light and high contrast, and the screen
-  checks' new steps for it, which have not had a full run.
-- **96 kHz through calls.** The Charging Dock went silent at 96 kHz until
-  unplugged, after many format resets. With one reset per call, use 96 kHz
-  for a few days of calls: does it stay audible? If it goes silent again,
-  the log names the apps behind each reset.
-- **The parametric curve heard, at the ends.** Measured from 60 Hz to
-  6 kHz on 28 Sep (see FINDINGS.md); below and above that the recording
-  microphone's own processing cut the signal. Still owed: the same
-  measurement with that processing off, to cover the lowest and top bands,
-  and whether the most boost the bands allow together distorts.
+- **The Atlas Air's open questions.** It ships with every function
+  (DECISIONS.md, 31 October). Left, on GitHub issue 1: the noise gate's
+  reading at start, which the headset refuses; sound stopping while
+  connected; and the replug on Linux after Neap is started by hand.
+- **Parametric and Superhuman Hearing on the Atlas Air.** Parametric is on
+  from 0.5.0. Say on the Equaliser page that Superhuman Hearing silences
+  it, and ask a tester whether a band change turns Superhuman Hearing off.
+- **Firmware edits on Linux.** Test build 0.5.0.1 turns them on for Linux
+  testers. A Stealth Pro II owner on Linux runs headset check 44; once it
+  passes, turn them on for Linux in a release.
+- **Other Swarm II headsets.** The Stealth 600 Gen 3, 700 Gen 3 and 500
+  share the Stealth Pro II's platform (the Atlas Air has its own line above).
+  Each needs an owner to capture its settings and run the checks, so ask for
+  help once public. The 600 Gen 3 first. Screens need to show only what a
+  headset has.
+- **Help add this headset, guided.** Neap already records a headset it
+  does not support, shows what it found and opens a filled-in GitHub issue
+  (0.3.0). Still wanted: a version that watches while the owner changes
+  settings in Swarm II, to match each value to its control.
 
-## Protocol unknowns
+## 7. Release and distribution
 
-- Seventeen values the headset reports are not yet matched to anything; see
-  [FINDINGS.md](FINDINGS.md).
-- Whether the charging flag means charging, or only powered by the cable.
-- 32-bit audio formats are assumed to be floating point.
-
-## Tooling and release
-
-- **Publishing 0.2.0.** GitHub has only 0.1.0. The old local `v0.2.0` tag was
-  deleted on 8 Oct; tag 0.2.0 on the final commit of `main`, set the date in
-  the changelog to that day, and the workflow builds from the tag.
-- High contrast has still not been seen on the update banner, the notes dialog,
-  the Settings card or the Profiles page.
-
-- Build, tests and formatting required on every pull request, once on GitHub.
 - Sign the download, so Windows does not warn about it. The updater should
   check the signature too.
 - Updater, nice to have: a limit on how big a download may be and how long
   it may take, and a way to cancel it.
-- Publish on GitHub: the repository named "neap", private vulnerability
-  reporting on, main only, and a first real CI run.
-- A package update pass before each release. The new app's packages were
-  set on 7 Oct (Avalonia 12.1.3, H.NotifyIcon 2.4.1).
-- An ARM build.
+- **An installer**, beyond the zip. Per-user, so the in-app updater keeps
+  working: Windows keeps Program Files locked, and the updater never runs
+  elevated.
+- **Microsoft Store distribution.**
 - A read-through by an experienced .NET developer before release.
-- A trademark search for the name.
-- Screen checks pull Neap to the front, so they can't run while someone uses
-  the machine.
-- Pretend mode can't show spatial sound, a missing Dolby licence or a second
-  transmitter, so a change to any of those can only be checked on the headset.
-- Pretend mode has no high-contrast option, and the screen check never uses
-  the spatial sound tile.
 
-## Smaller code items
+## 8. New features, not yet decided to build
 
-- The mix dial's size is fixed.
-- Volumes are polled rather than followed by event.
-- The band view draws a smooth line through the ten gains, not what plays.
-  Neighbouring bands overlap, so ten bands at +9 dB play about +13.5 dB.
-  The parametric view already draws what plays.
-- The headset's connection handle has no safety net if it is ever dropped
-  without being closed. Needs the headset.
-- Typing "20" in the parametric frequency field gives 20 Hz, even over
-  "20 kHz", and "1,500 Hz" gives 20 Hz.
-- The parametric "can't match this exactly" note ignores the range above
-  18 kHz, where a boost at 20 kHz misses by about 8 dB on the plot.
-- A loudness boost write is missing from a session recording's list of
-  writes, and nothing in Core keeps it to headsets where the command is
-  known; only the screen hides the control.
-- The chat app list names an app by its program file, such as "ms-teams",
-  when Windows gives no display name.
-
-## Last in line
-
-- **Other languages.** Lowest priority. The settings' option names are in
-  the resource file now. The transmitters' names (Charging Dock, USB
-  Transmitter, Headset) are still written into Core, where the rules for
-  what a screen says pick them, so they are next.
-
-## Ideas, not yet decided
-
-- Neap's own volume overlay. Windows' own cannot be hidden.
+- **Profile hotkeys.** Switch profiles from the keyboard, as the mix can be.
 - Mode button presses that trigger actions on the PC.
 - Spot Swarm II running and offer to close it.
-- Charging reminders.
-- Bass and treble boost levels, if the headset turns out to have them.
-- A virtual-cable fallback, for older Windows or calls in a browser.
-- The Controls page drawing of the headset.
-- Unreachable states in the pretend headset.
-- The equaliser as one tab stop.
+- **Where an imported parametric preset came from,** shown beside the preset
+  (Equalizer APO or AutoEq, and the file).

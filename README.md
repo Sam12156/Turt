@@ -2,8 +2,14 @@
 
 # Turt
 
-Quiet control for the Turtle Beach Stealth Pro II on Windows and Linux, in
-place of Swarm II. No driver, no Turtle Beach software, no admin rights.
+**Control your Turtle Beach headset on Windows and Linux, without Swarm II.**
+A true parametric equaliser, a game and chat mix that needs no driver,
+profiles that follow your games, and every setting the headset has, in one
+quiet app.
+
+[![Latest release](https://img.shields.io/github/v/release/lykosapps/Neap?label=release)](https://github.com/lykosapps/Neap/releases/latest)
+[![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
+![Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 
 Turt is a fork of [Neap](https://github.com/lykosapps/Neap) by lykosapps,
 with a few additions of its own: a battery in the
@@ -15,9 +21,7 @@ glass mini panel with its own shortcut, and a Mode button that can skip
 · Windows 10 version 2004 or later, 64-bit · Linux, 64-bit, on any desktop
 with PulseAudio or PipeWire
 
-**For the Stealth Pro II only, for now.** Tested on the Xbox edition. The
-PlayStation edition should work but hasn't been tried, so reports are
-welcome.
+![The Equaliser page in Parametric: the curve with nine bands, the headset's measured sound against a target, and the table of bands.](docs/screenshots/parametric.png)
 
 > **Own another Turtle Beach headset? Help bring it to Turt and Neap.**
 > The Stealth 600 Gen 3, 700 Gen 3, 500 and Atlas Air share the Stealth Pro II's
@@ -25,8 +29,28 @@ welcome.
 > and for other headsets that work with Swarm II, starts. Nothing else to install, and no technical
 > knowledge needed. **[Here's how](docs/MAPPING.md).**
 
-Not affiliated with or endorsed by Turtle Beach. Turtle Beach, Stealth Pro II
-and Swarm II are trademarks of Turtle Beach Corporation.
+- **No Turtle Beach software.** No Swarm II in the background, no Waves
+  driver, no admin rights, no reboot.
+- **Windows and Linux,** the same app on both, Steam Deck included.
+- **Private.** No account and no analytics. The only thing Turt sends
+  anywhere is its update check, and you can turn that off.
+- **Free and open source,** under the GPL.
+
+## New from Neap 0.4 and 0.5
+
+- **Atlas Air support,** on Windows and Linux.
+- **Transparency on the Mode button, even with Turt closed.** On Windows,
+  Turt can change the Stealth Pro II's own firmware so its Mode button steps
+  through off, transparency and noise cancellation, and its light stays dark
+  while it's disconnected. It backs up first, checks every change, and can
+  put the factory firmware back.
+- **A parametric equaliser for the Atlas Air,** the same one the Stealth
+  Pro II has.
+- **The mix on screen.** Turn the chat wheel in a game and a slim bar shows
+  where the game and chat balance sits, without taking your mouse or
+  keyboard.
+
+The [changelog](CHANGELOG.md) has every release.
 
 ## What Turt adds to Neap
 
@@ -49,7 +73,9 @@ name other devices to go back to instead. It's on by default.
 ### A frosted glass mini panel
 
 A click on the icon by the clock opens the mini panel for mid-game: the mix,
-microphone mute, noise control, spatial sound and the equaliser preset.
+and the controls chosen in **Settings → Controls in the mini panel**, from
+microphone mute, noise control, Superhuman Hearing, spatial sound, the
+equaliser preset and your profile.
 In Turt it can be drawn as frosted glass, after the Frosty Glass taskbar
 theme, with the desktop showing through it, blurred, under a tint. Settings
 chooses between it and the standard look, and frosted glass is the default.
@@ -79,12 +105,9 @@ Pick the apps that carry chat, such as Discord or Teams, and Turt turns them
 against everything else. No virtual audio cable, driver or reboot, and it
 works on the Xbox edition, where Swarm II's mix isn't officially supported.
 
-Move it with the headset's chat wheel, the dial on Home, or the keyboard
-from inside a game: Ctrl + Alt + Page Down, Page Up and Home, all
-rebindable. On Windows, a meter for each side shows chat speaking and the
-game's sound as you set it.
+![Home, with the headset's battery, the game and chat dial, and cards for the microphone, noise cancellation, the equaliser, Superhuman Hearing and spatial sound.](docs/screenshots/mix.png)
 
-![Home, with the game and chat dial, a chat app chosen, and cards for the microphone, noise cancellation and equaliser.](docs/screenshots/mix.png)
+### Profiles that follow your games
 
 ### Transparency
 
@@ -117,7 +140,7 @@ switch only while it's using the microphone, so its profile is on for calls.
 
 ![The Profiles page, with a default profile and a second profile for a game.](docs/screenshots/profiles.png)
 
-### The Charging Dock
+### A mini panel for mid-game
 
 See the headset's battery and whether the spare in the dock is charging,
 set the brightness of both lights, and choose the audio format. The dock's
@@ -125,9 +148,9 @@ level is only reliable once the spare is full, so while it charges Turt says
 so with a bolt instead of a number, and a battery just put in the headset
 reads "Settling…" until its reading steadies.
 
-![The Device page, with the Charging Dock in use, its spare battery and the brightness of both its lights.](docs/screenshots/dock.png)
+![The mini panel, with the profile, the game and chat mix, tiles for the microphone, noise cancellation, spatial sound and Superhuman Hearing, and the equaliser preset.](docs/screenshots/mini.png)
 
-### Everything else
+### And the rest
 
 - **The microphone follows the headset.** Muted by the boom arm or the mute
   button, it is muted on the PC too, and unmuted with it.
@@ -155,9 +178,10 @@ reads "Settling…" until its reading steadies.
 - **Works from the keyboard and with screen readers**, in light, dark and
   high contrast themes.
 
-The [changelog](CHANGELOG.md) has the full list, and what's not included.
+## Feature map
 
-## Install on Windows
+What each headset gets, and where it works. **New** marks what arrived in
+0.5.0.
 
 1. From the [latest release](https://github.com/steeben/Turt/releases/latest),
    download `Turt-<version>-win-x64.zip`.
@@ -166,11 +190,20 @@ The [changelog](CHANGELOG.md) has the full list, and what's not included.
 4. Close Swarm II and remove the Waves audio driver, as described in
    [Alongside Swarm II](#alongside-swarm-ii-windows).
 
-The download is not signed yet, so the first time, Windows says it protected
-your PC. Choose **More info**, then **Run anyway**.
+### Sound
 
-It needs nothing else: no .NET runtime, no driver. That makes it about
-130 MB on disk.
+| Feature | Stealth Pro II | Atlas Air | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|
+| Parametric equaliser | ✓ | ✓ **New** | ✓ | ✓ |
+| Ten-band game equaliser, presets on the headset | ✓ | ✓ | ✓ | ✓ |
+| Auto-EQ from a built-in measurement | ✓ | — ¹ | ✓ | ✓ |
+| Pre-gain | ✓ | — | ✓ | ✓ |
+| Noise cancellation and transparency | ✓ | — | ✓ | ✓ |
+| Superhuman Hearing | ✓ | ✓ | ✓ | ✓ |
+| Spatial sound (Windows Sonic, Dolby Atmos) | ✓ | ✓ | ✓ | — |
+| Game and chat mix | ✓ | ✓ | ✓ | ✓ |
+| The mix on screen | ✓ | ✓ | ✓ **New** | — |
+| Keyboard shortcuts for the mix | ✓ | ✓ | ✓ | ✓ ² |
 
 **To update,** choose **Update and restart** at the top of Turt's settings
 when a newer version is out. Turt checks once a day and says so by
@@ -183,14 +216,13 @@ turned it on, close it from the notification area, and delete its folder
 and `%LOCALAPPDATA%\Neap`, where it keeps its settings and log. The folder
 keeps Neap's name, so settings carry over from Neap.
 
-**To check a download,** each release is built on GitHub from the tagged
-commit and has a `.sha256` file beside the zip. Compare it with:
+### The headset
 
 ```
 Get-FileHash Turt-<version>-win-x64.zip
 ```
 
-## Install on Linux
+### The app
 
 1. From the [latest release](https://github.com/steeben/Turt/releases/latest),
    download `Turt-<version>-x86_64.AppImage`.
@@ -220,15 +252,18 @@ turned it on, close Turt, and delete the file and `~/.local/share/Neap`, where
 it keeps its settings and log. If you allowed access, delete
 `/etc/udev/rules.d/70-neap.rules` too.
 
-**What isn't there yet on Linux:** Gaming Mode on the Steam Deck (use desktop
-mode), and spatial sound and the audio format (Windows' own). The keyboard shortcuts work while a
-program on X, which is most games, is in front, and not over a native Wayland
-program.
+| Headset | Windows | Linux |
+|---|---|---|
+| Stealth Pro II (Xbox) | ✓ | ✓ |
+| Stealth Pro II (PlayStation) | ✓ | ✓ |
+| Atlas Air | ✓, with two owners testing | ✓ |
 
-## Alongside Swarm II (Windows)
+Neap shows only what your headset has. Own another Turtle Beach headset
+that works with Swarm II? A ten-minute recording made in Neap is how its
+support starts, and it needs no technical knowledge.
+**[Here's how](docs/MAPPING.md).**
 
-Swarm II only runs on Windows, so this is for Windows. Linux has nothing to
-close or remove.
+## Install
 
 1. **Keep Swarm II, for firmware updates and pairing.** Turt deliberately
    does neither.
@@ -241,14 +276,16 @@ close or remove.
    Windows Settings → Apps, uninstall **Turtle Beach Audio Driver** by Waves
    Audio Ltd, and don't reinstall it from Swarm II's driver menu.
 
-## Status
+1. Download `Neap-<version>-win-x64.zip` from the
+   [latest release](https://github.com/lykosapps/Neap/releases/latest).
+2. Unzip it to a folder of its own and run `Neap.exe`. The download isn't
+   signed yet, so Windows warns the first time: choose **More info**, then
+   **Run anyway**.
+3. Remove Swarm II, or stop it starting, and remove the Waves audio driver;
+   see [Alongside Swarm II](#alongside-swarm-ii-windows).
 
-Working and in daily use, but young. Everything has been exercised on one
-headset: on one Windows PC, and on a Steam Deck's desktop for Linux. Other
-Linux distributions and desktops (Ubuntu, Fedora and openSUSE families, KDE,
-no-notification-area GNOME) have been run only against a pretend headset, not
-a real one, and a Wayland-only desktop and a screen reader on Linux haven't
-been tried. There is no installer yet, and it was written with AI assistance.
+**To update,** choose **Update and restart** when Neap says a new version
+is out. **To remove it,** delete its folder and `%LOCALAPPDATA%\Neap`.
 
 Found a problem with something Turt adds? [Open an issue on
 Turt](https://github.com/steeben/Turt/issues). In **Settings → Problems and
@@ -260,12 +297,11 @@ For a security problem, see [SECURITY.md](SECURITY.md).
 
 ## For developers
 
-- [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, and the checks
-  that need a headset
+- [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, the probe, and the
+  checks that need a headset
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the app is put together
 - [FINDINGS.md](FINDINGS.md): the headset's protocol and behaviour, as
   measured
-- [ARCHITECTURE.md](ARCHITECTURE.md): the two halves, and why the audio one
-  is the awkward part
 - [BACKLOG.md](BACKLOG.md): bugs, features and work still to do
 
 ### Building it

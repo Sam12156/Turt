@@ -1,6 +1,7 @@
 using Neap.Core.Audio;
 using Neap.Core.Connection;
 using Neap.Core.Diagnostics;
+using Neap.Core.Presets;
 using Neap.Core.Settings;
 
 namespace Neap.Core.Profiles;
@@ -17,6 +18,11 @@ namespace Neap.Core.Profiles;
 /// The game/chat mix is held only on a headset with no chat wheel, where
 /// nothing on the headset owns it; see <see cref="ProfileGate.HoldsMix"/>.
 /// <see cref="Mix"/> is null for a profile that holds none.
+/// </para>
+/// <para>
+/// <see cref="GameShape"/> is the parametric equaliser's shape when the game
+/// equaliser was in its Parametric mode, held by value so the profile does
+/// not depend on a saved preset staying, or null for the ten-band equaliser.
 /// </para>
 /// </remarks>
 public sealed record ProfileSettings(
@@ -35,7 +41,8 @@ public sealed record ProfileSettings(
     int AutoShutoff,
     ModeChoice ModeButton,
     int DialFunction,
-    int? Mix = null);
+    int? Mix = null,
+    ParametricShape? GameShape = null);
 
 /// <summary>A profile, saved under a name the person chose, with the apps that switch to it.</summary>
 /// <param name="Id">What the profile is known by, whatever it is called.</param>
@@ -75,11 +82,14 @@ public static class ProfileEdits
     /// preset the profile never saved, because the equaliser had not been read
     /// when it was, is not something the person can have changed.
     /// </summary>
-    /// <remarks>The same goes for a mix the profile never saved.</remarks>
+    /// <remarks>
+    /// The same goes for a mix the profile never saved, and for the ten-band
+    /// preset while both are in the Parametric mode, where it is not what is heard.
+    /// </remarks>
     public static bool IsEdited(ProfileSettings saved, ProfileSettings live) =>
         saved with
         {
-            GamePreset = saved.GamePreset ?? live.GamePreset,
+            GamePreset = saved.GameShape is not null && live.GameShape is not null ? live.GamePreset : saved.GamePreset ?? live.GamePreset,
             MicPreset = saved.MicPreset ?? live.MicPreset,
             Mix = saved.Mix ?? live.Mix,
         } != live;
@@ -91,10 +101,15 @@ public static class ProfileEdits
     /// otherwise read as edited for ever, and saving over it would lose what
     /// the first headset had.
     /// </remarks>
-    public static ProfileSettings Keeping(ProfileSettings live, ProfileSettings? active, HeadsetModel? model)
+    /// <param name="live">The settings as they are now.</param>
+    /// <param name="active">The profile in use, or null with none.</param>
+    /// <param name="model">The headset connected.</param>
+    /// <param name="headsetCycles">Whether the headset's own firmware runs the Mode button's cycle, so the app's cycle cannot be on; a profile that asks for it keeps asking.</param>
+    public static ProfileSettings Keeping(ProfileSettings live, ProfileSettings? active, HeadsetModel? model, bool headsetCycles = false)
     {
         if (active is null) return live;
         bool Holds(string setting) => ProfileGate.Holds(model, setting);
+        if (headsetCycles) live = live with { ModeButton = live.ModeButton with { Cycle = active.ModeButton.Cycle } };
         return live with
         {
             NoiseMode = Holds("anc") ? live.NoiseMode : active.NoiseMode,
@@ -110,6 +125,7 @@ public static class ProfileEdits
             ModeButton = Holds("mode_button_function") ? live.ModeButton : active.ModeButton,
             DialFunction = Holds("dial_function") ? live.DialFunction : active.DialFunction,
             Mix = ProfileGate.HoldsMix(model) ? live.Mix : active.Mix,
+            GameShape = model is { HasParametricBands: true } ? live.GameShape : active.GameShape,
         };
     }
 }

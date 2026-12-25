@@ -58,6 +58,9 @@ public partial class MixPanel : UserControl
     /// <summary>What the list last showed each application as, by process name.</summary>
     private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Whether the list is being filled, so its choices are not taken for the person's.</summary>
+    private bool _listing;
+
     public MixPanel()
     {
         InitializeComponent();
@@ -68,14 +71,30 @@ public partial class MixPanel : UserControl
             AppServices.Mix.Apply((int)Math.Round(args.NewValue));
         };
         Refresh.Click += (_, _) => _ = LoadCandidates();
+        AppList.SelectionChanged += (_, e) =>
+        {
+            if (_listing) return;
+            foreach (var added in e.AddedItems.OfType<ListBoxItem>()) Choose((string)added.Tag!, on: true);
+            foreach (var removed in e.RemovedItems.OfType<ListBoxItem>()) Choose((string)removed.Tag!, on: false);
+        };
         Layout.SizeChanged += (_, _) => Arrange();
-        KeysLink.IsVisible = AppServices.Hotkeys.Supported;
-        KeysLink.Click += (_, _) => (TopLevel.GetTopLevel(this) as MainWindow)?.Open("controls");
+        // The shortcuts where the system can take keys for the whole desktop, the overlay on Windows.
+        Keys.IsVisible = AppServices.Hotkeys.Supported;
+        OverlayCard.IsVisible = OperatingSystem.IsWindows();
+        SettingsButton.IsVisible = Keys.IsVisible || OverlayCard.IsVisible;
+        OverlayOn.IsChecked = AppSettings.Current.MixOverlay;
+        OverlayOn.IsCheckedChanged += (_, _) =>
+        {
+            bool on = OverlayOn.IsChecked == true;
+            AppSettings.Update(settings => settings.MixOverlay = on);
+            if (on) MixOverlayWindow.Preview();
+        };
     }
 
     /// <summary>
     /// Puts the dial beside the panel's own column when there is room, and
-    /// above it when there is not.
+    /// above it when there is not, at the size <see cref="DialSizing"/> gives
+    /// for the width.
     /// </summary>
     private void Arrange()
     {
@@ -87,6 +106,11 @@ public partial class MixPanel : UserControl
         Grid.SetColumn(Side, stacked ? 0 : 1);
         Grid.SetColumnSpan(Side, stacked ? 2 : 1);
         Grid.SetColumnSpan(DialArea, stacked ? 2 : 1);
+
+        double size = DialSizing.Fit(Layout.Bounds.Width, beside);
+        DialArea.Width = size;
+        DialArea.Height = size;
+        LeanText.MaxWidth = DialSizing.CapWidth(size);
     }
 
     /// <summary>
@@ -145,7 +169,7 @@ public partial class MixPanel : UserControl
         AppServices.Mix.ChatApps = apps;
     }
 
-    /// <summary>Lists the applications playing to the headset, a check box each.</summary>
+    /// <summary>Lists the applications playing to the headset, a row each, the ones carrying chat chosen.</summary>
     /// <remarks>
     /// Cheap enough to run on arrival, and re-run on demand, since a chat
     /// application may have started since.
@@ -155,22 +179,25 @@ public partial class MixPanel : UserControl
         var candidates = await AppServices.Mix.Candidates("the list of chat apps");
         var chosen = AppServices.Mix.ChatApps;
 
-        AppList.Children.Clear();
-        _names.Clear();
-        foreach (var candidate in candidates)
+        _listing = true;
+        try
         {
-            _names[candidate.Process] = candidate.Display;
-            var box = new CheckBox
+            AppList.Items.Clear();
+            _names.Clear();
+            foreach (var candidate in candidates)
             {
-                Content = candidate.Playing
-                    ? Strings.Format("Mix_Playing", candidate.Display)
-                    : candidate.Display,
-                IsChecked = chosen.Contains(candidate.Process, StringComparer.OrdinalIgnoreCase),
-            };
-            string process = candidate.Process;
-            box.IsCheckedChanged += (_, _) => Choose(process, box.IsChecked == true);
-            AppList.Children.Add(box);
+                _names[candidate.Process] = candidate.Display;
+                // The name stays as it is; whether it is making sound now is a tag beside it.
+                var row = new StackPanel { Classes = { "gaprow" }, Children = { new TextBlock { Text = candidate.Display } } };
+                if (candidate.Playing) row.Children.Add(new Border { Classes = { "tag" }, Child = new TextBlock { Text = Strings.Get("Mix_Playing") } });
+                var item = new ListBoxItem { Tag = candidate.Process, Content = row };
+                AutomationProperties.SetName(item, candidate.Display);
+                if (candidate.Playing) AutomationProperties.SetItemStatus(item, Strings.Get("Mix_Playing"));
+                AppList.Items.Add(item);
+                if (chosen.Contains(candidate.Process, StringComparer.OrdinalIgnoreCase)) AppList.SelectedItems!.Add(item);
+            }
         }
+        finally { _listing = false; }
         Nothing.IsOpen = candidates.Count == 0;
         MissingHint.IsVisible = !Nothing.IsOpen;
         Paint();

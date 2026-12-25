@@ -12,12 +12,16 @@
 
             <!-- What an edit risks, said once at the top, so every action below is read with it. -->
             <TextBlock
+                x:Name="Intro"
                 loc:Uid.Value="Firmware_Intro"
                 MaxWidth="760"
                 HorizontalAlignment="Left"
                 Classes="secondary" />
 
             <c:HeadsetNotice />
+
+            <!-- The flash edits, held back from this release: see FirmwareEdit.Released. -->
+            <StackPanel x:Name="FlashEdits">
 
             <!-- A headset this build cannot write is still shown: what fits it and what is on it. -->
             <c:Notice
@@ -34,70 +38,48 @@
             <TextBlock loc:Uid.Value="Firmware_EditsHeading" Classes="sectionheader" />
             <Border x:Name="EditsCard" Classes="card">
                 <StackPanel Spacing="{StaticResource NeapSpaceM}">
-                    <StackPanel x:Name="EditList" Spacing="{StaticResource NeapSpaceM}" />
+                    <StackPanel x:Name="EditList" Spacing="{StaticResource NeapSpaceS}" />
                     <StackPanel Spacing="{StaticResource NeapSpaceXS}">
                         <TextBlock x:Name="PlanText" TextWrapping="Wrap" />
-                        <TextBlock x:Name="BlockersText" Classes="caption secondary" TextWrapping="Wrap" />
+                        <TextBlock
+                            x:Name="BlockersText"
+                            Classes="caption secondary"
+                            AutomationProperties.LiveSetting="Polite"
+                            TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource NeapSpaceS}">
                         <Button x:Name="ApplyButton" loc:Uid.Value="Firmware_Apply" Classes="accent" />
-                        <Button x:Name="StockButton" loc:Uid.Value="Firmware_RestoreStock" />
+                        <Button x:Name="FactoryButton" loc:Uid.Value="Firmware_RestoreStock" />
+                        <!-- Only while an edit's state could not be read from a connected headset. -->
+                        <Button x:Name="CheckAgainButton" loc:Uid.Value="Firmware_CheckAgain" />
                     </StackPanel>
                 </StackPanel>
             </Border>
             <TextBlock x:Name="NoEdits" loc:Uid.Value="Firmware_NoEdits" Classes="secondary" />
 
             <!--
-                A run in progress, under the list it was started from. The one
-                thing the person has to do is said largest, while it is theirs
-                to do; the rest is the steps and how far the write has got.
-            -->
-            <Border
-                x:Name="RunCard"
-                Margin="0,8,0,0"
-                Classes="card"
-                IsVisible="False">
-                <StackPanel Spacing="{StaticResource NeapSpaceM}">
-                    <StackPanel Spacing="{StaticResource NeapSpaceHairline}">
-                        <TextBlock x:Name="RunTitle" Classes="cardtitle" AutomationProperties.HeadingLevel="2" />
-                        <TextBlock x:Name="RunSession" Classes="caption secondary" />
-                    </StackPanel>
-                    <TextBlock
-                        x:Name="Guide"
-                        Classes="bodystrong"
-                        AutomationProperties.LiveSetting="Polite"
-                        TextWrapping="Wrap" />
-                    <ProgressBar
-                        x:Name="Progress"
-                        loc:Uid.Value="Firmware_Progress"
-                        Maximum="100"
-                        Minimum="0" />
-                    <StackPanel x:Name="StepList" loc:Uid.Value="Firmware_Steps" Spacing="{StaticResource NeapSpaceXS}" />
-                    <TextBlock
-                        x:Name="OutcomeText"
-                        Classes="bodystrong"
-                        AutomationProperties.LiveSetting="Polite"
-                        TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource NeapSpaceS}">
-                        <Button x:Name="CancelButton" loc:Uid.Value="Firmware_StopWaiting" />
-                        <Button x:Name="CloseButton" loc:Uid.Value="Firmware_CloseRun" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <!--
                 Every section written leaves its backup here. Putting one back is
                 the way out for a headset an edit has left unwell.
             -->
             <TextBlock loc:Uid.Value="Firmware_BackupsHeading" Classes="sectionheader" />
-            <TextBlock
-                loc:Uid.Value="Firmware_BackupsNote"
-                MaxWidth="760"
-                Margin="0,0,0,8"
-                HorizontalAlignment="Left"
-                Classes="caption secondary" />
-            <StackPanel x:Name="BackupList" Spacing="{StaticResource NeapSpaceXS}" />
-            <TextBlock x:Name="NoBackups" loc:Uid.Value="Firmware_NoBackups" Classes="secondary" />
+            <Border Classes="card">
+                <StackPanel Spacing="{StaticResource NeapSpaceS}">
+                    <TextBlock
+                        loc:Uid.Value="Firmware_BackupsNote"
+                        MaxWidth="760"
+                        HorizontalAlignment="Left"
+                        Classes="caption secondary" />
+                    <StackPanel x:Name="BackupList" Spacing="{StaticResource NeapSpaceS}" />
+                    <TextBlock x:Name="NoBackups" loc:Uid.Value="Firmware_NoBackups" Classes="secondary" />
+                    <!-- Older backups stay in the folder; a backup kept elsewhere is put back from its file. -->
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource NeapSpaceS}">
+                        <Button x:Name="RestoreFileButton" loc:Uid.Value="Firmware_RestoreFromFile" />
+                        <Button x:Name="ShowFolderButton" loc:Uid.Value="Firmware_ShowFolder" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            </StackPanel>
 
         </StackPanel>
     </c:PageView>

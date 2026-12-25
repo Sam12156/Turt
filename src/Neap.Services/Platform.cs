@@ -23,9 +23,6 @@ public interface IPlatform
     /// <summary>Where sound is going, and which transmitter owns it.</summary>
     IRouteSource Routes { get; }
 
-    /// <summary>The system's volume and mute for the headset.</summary>
-    IVolumes Volumes { get; }
-
     /// <summary>Spatial sound for the headset.</summary>
     ISpatialAudio Spatial { get; }
 
@@ -113,7 +110,14 @@ public interface IHotkeys : IDisposable
     /// <summary>What the system said when it refused this one, or null.</summary>
     string? Trouble(MixKey which);
 
+    /// <summary>Where the keys are not heard, when that is somewhere, to say where they are set; null when they are heard everywhere.</summary>
+    string? Limit { get; }
+
     void Enable(bool enabled);
+
+    /// <summary>Lets the keys go while one is being set, and takes them again after; nothing while they are off.</summary>
+    /// <remarks>Held, a combination one of them uses never reaches Neap's window: it moves the mix instead of being recorded.</remarks>
+    void Pause(bool paused);
 
     void Rebind(MixKey which, Shortcut shortcut);
 
@@ -204,7 +208,9 @@ public static class Unsupported
         public bool Enabled => false;
         public Shortcut Key(MixKey which) => MixShortcuts.Defaults[which];
         public string? Trouble(MixKey which) => null;
+        public string? Limit => null;
         public void Enable(bool enabled) { }
+        public void Pause(bool paused) { }
         public void Rebind(MixKey which, Shortcut shortcut) { }
         public void ResetToDefaults() { }
         public void Dispose() { }

@@ -6,6 +6,7 @@ using Neap.Core;
 using Neap.Core.Audio;
 using Neap.Core.Connection;
 using Neap.Core.Hid;
+using Neap.Core.Presets;
 using Neap.Core.Protocol;
 using Neap.Core.Settings;
 
@@ -108,7 +109,7 @@ public sealed class HeadsetService : IDisposable
     private readonly BlockingCollection<Job> _jobs = new(new ConcurrentQueue<Job>());
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentDictionary<string, JsonElement> _values = new();
-    private readonly ConcurrentDictionary<string, long> _owned = new();
+    private readonly WriteHold _owned = new((long)(OwnershipWindow.TotalSeconds * Stopwatch.Frequency));
     private readonly ConcurrentDictionary<int, int> _pending = new();
     private readonly ConcurrentDictionary<int, bool> _inFlight = new();
     private readonly ConcurrentDictionary<int, long> _lastWrite = new();
@@ -127,8 +128,9 @@ public sealed class HeadsetService : IDisposable
     private volatile HeadsetStatus _status;
     private long _lastRaise;
 
-    /// <summary>Which slot's block the lighting writes belong in. See <see cref="OnTheWire"/>.</summary>
-    private int _lightingBlock = 0x400;
+    /// <summary>Which slot the lighting writes belong in, or null until a slot read finds the one in use. See <see cref="OnTheWire"/>.</summary>
+    /// <remarks>Only the headset thread reads or sets it.</remarks>
+    private int? _lightingSlot;
 
     /// <summary>Last seen 0x150, for spotting that it moved. See <see cref="LinkFlagMoved"/>.</summary>
     private int? _lastLinkFlag;
@@ -219,6 +221,12 @@ public sealed class HeadsetService : IDisposable
     public IReadOnlyList<Transmitter> KnownTransmitters => _known;
 
     private volatile IReadOnlyList<Transmitter> _known = Array.Empty<Transmitter>();
+
+    /// <summary>The slots whose record the log has said did not parse, until one parses again.</summary>
+    private readonly HashSet<int> _toldUnreadable = [];
+
+    /// <summary>The replies the log has said did not parse, each said once while the app runs.</summary>
+    private readonly HashSet<string> _toldUndecoded = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The chat wheel reported a position. Raised on the UI thread with the
@@ -317,9 +325,6 @@ public sealed class HeadsetService : IDisposable
         TryGetNumberByKey(LinkState.ChargingKey, out int power) ? power : null,
         _batteryTrend.IsSettling(DateTimeOffset.UtcNow));
 
-    public int GetNumber(string name, int fallback = 0) =>
-        TryGetNumber(name, out int value) ? value : fallback;
-
     public string? GetText(string name)
     {
         if (!Registry.ByName.TryGetValue(name, out var key)) return null;
@@ -352,12 +357,17 @@ public sealed class HeadsetService : IDisposable
     /// <summary>What the headset has been reading for its battery lately, to tell a reading that is still settling.</summary>
     private readonly BatteryTrend _batteryTrend = new();
 
-    private static string OffDetail => StateCopy.WhatOffOnCable + " " + StateCopy.FixOff;
+    private static string OffDetail => Strings.Format("Text_TwoSentences", StateCopy.WhatOffOnCable, StateCopy.FixOff);
 
     /// <summary>Logs each battery reading with the one before it, and feeds the trend, so settling can be measured across swaps.</summary>
     private void NoteBattery(JsonElement? was, JsonElement now)
     {
         if (!TryRead(now, out int percent)) return;
+        if (!Core.Connection.Battery.IsPercentage(percent))
+        {
+            AppLog.Write($"battery: headset reported {percent}%, which is not a charge, so it is not shown");
+            return;
+        }
         _batteryTrend.Add(DateTimeOffset.UtcNow, percent);
         AppLog.Write(was is JsonElement e && TryRead(e, out int before)
             ? $"battery: headset {percent}% (was {before}%)"
@@ -400,6 +410,7 @@ public sealed class HeadsetService : IDisposable
     public void Set(string name, int value)
     {
         if (Registry.ByName.TryGetValue(name, out var key)) SetKey(key.Key, value);
+        else AppLog.Write($"headset: a change to {name} was not sent: no setting has that name");
     }
 
     /// <summary>Set a value, coalescing rapid changes to the same key.</summary>
@@ -418,15 +429,27 @@ public sealed class HeadsetService : IDisposable
     /// passes <paramref name="hold"/> false: the headset's own buttons must be
     /// heard straight away.
     /// </para>
+    /// <para>
+    /// A write the registry refuses is refused here, before the store moves,
+    /// so the screen keeps showing what the headset holds rather than a value
+    /// that was never sent.
+    /// </para>
     /// </remarks>
     public void SetKey(int key, int value, bool hold = true)
     {
-        if (_readOnly)
+        string? why = null;
+        if (_readOnly) why = $"Neap only reads the {Model?.Name ?? "headset"}'s settings for now";
+        else
         {
-            string why = $"Neap only reads the {Model?.Name ?? "headset"}'s settings for now";
+            try { Registry.WireValue(OnTheWire(key), value, HeadsetModels.CheckedAs(Model, key), Model); }
+            catch (ArgumentException refused) { why = refused.Message; }
+        }
+        if (why is not null)
+        {
             if (_refused.TryAdd(key, true))
                 AppLog.Write($"headset: a change to 0x{key:x} was not sent: {why}");
             Wrote?.Invoke(new WriteAttempt(key, value.ToString(CultureInfo.InvariantCulture), why));
+            Raise();
             return;
         }
         Store(key, value, hold);
@@ -442,6 +465,13 @@ public sealed class HeadsetService : IDisposable
             {
                 int since = (int)((Stopwatch.GetTimestamp() - previous) * 1000 / Stopwatch.Frequency);
                 if (since < WriteGapMs) Thread.Sleep(WriteGapMs - since);
+            }
+            if (SlotLight(key) && _lightingSlot is null)
+            {
+                const string why = "no transmitter slot reads as the one in use, so Neap does not know whose light it is";
+                AppLog.Write($"headset: a change to 0x{key:x} was not sent: {why}");
+                Wrote?.Invoke(new WriteAttempt(key, latest.ToString(CultureInfo.InvariantCulture), why));
+                return true;
             }
             client.Set(OnTheWire(key), latest, HeadsetModels.CheckedAs(Model, key));
             _lastWrite[key] = Stopwatch.GetTimestamp();
@@ -481,11 +511,8 @@ public sealed class HeadsetService : IDisposable
     {
         string hex = Hex(key);
         _values[hex] = JsonSerializer.SerializeToElement(value);
-        if (hold)
-            _owned[hex] = Stopwatch.GetTimestamp()
-                + (long)(OwnershipWindow.TotalSeconds * Stopwatch.Frequency);
-        else
-            _owned.TryRemove(hex, out _);
+        if (hold) _owned.Hold(hex, Stopwatch.GetTimestamp());
+        else _owned.Release(hex);
         Raise();
     }
 
@@ -531,8 +558,8 @@ public sealed class HeadsetService : IDisposable
     });
 
     /// <summary>
-    /// Sets the headset's loudness boost above stock, in decibels, and confirms
-    /// it with a read.
+    /// Sets the headset's level before its equaliser (Pre-gain), in decibels
+    /// from stock, and confirms it with a read.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -614,6 +641,20 @@ public sealed class HeadsetService : IDisposable
         AppLog.Write(stored is float db
             ? string.Create(CultureInfo.InvariantCulture, $"mic monitoring: at connect, the headset stores {db:0.0} dB")
             : "mic monitoring: at connect, the headset gave no reading of the gain it stores");
+    }
+
+    /// <summary>Writes in the log, on connect, what the headset's first and sixth game bands hold, on a headset that asks for it; see <see cref="HeadsetModel.LogsParametricBands"/>.</summary>
+    private void LogParametricBands(HeadsetClient client)
+    {
+        if (Model is not { LogsParametricBands: true }) return;
+        string Read(int band, BandParameter parameter)
+        {
+            double? value;
+            try { value = client.ReadBand(band, parameter) ?? client.ReadBand(band, parameter); }
+            catch (Exception) { value = null; }
+            return value?.ToString("0.###", CultureInfo.InvariantCulture) ?? "no reading";
+        }
+        AppLog.Write($"parametric: band 1 reads {Read(0, BandParameter.Frequency)} Hz, width {Read(0, BandParameter.Q)}, filter {Read(0, BandParameter.Type)}; band 6 reads {Read(5, BandParameter.Frequency)} Hz; nothing is changed");
     }
 
     /// <summary>Writes in the log, on connect, what the headset's buttons and switches have done, on a headset that keeps it; see <see cref="HeadsetModel.LogsInputs"/>.</summary>
@@ -732,7 +773,7 @@ public sealed class HeadsetService : IDisposable
                     // Clear anything left on the wire before the first read,
                     // or a stale reply answers the first question asked.
                     client.Drain();
-                    var silent = new List<(string Category, string? Heard)>();
+                    var silent = new List<(string Category, string? Heard, string? Unparsed)>();
                     var everything = client.ReadAll(categories: Categories(), unanswered: silent);
 
                     // Opening the transmitter proves only that the
@@ -755,9 +796,11 @@ public sealed class HeadsetService : IDisposable
                     // itself: judged from the keys reported, a group sharing a
                     // key range with another that answered, as the Atlas Air's
                     // noise gate shares 0x7xx, reads as answered.
-                    foreach (var (group, heard) in silent)
-                        AppLog.Write($"headset: no answer for its {group} settings, which have no reading until it reports them"
-                            + (heard is null ? "" : $"; it sent {heard} instead"));
+                    foreach (var (group, heard, unparsed) in silent)
+                        AppLog.Write(unparsed is not null
+                            ? $"headset: its reply for its {group} settings did not parse, so they have no reading until it reports them: {unparsed}"
+                            : $"headset: no answer for its {group} settings, which have no reading until it reports them"
+                              + (heard is null ? "" : $"; it sent {heard} instead"));
                     primed = true;
                     // Only the groups this headset has: one it lacks costs a
                     // whole window each time, unanswered.
@@ -768,6 +811,7 @@ public sealed class HeadsetService : IDisposable
                     ProbeLoudness(client);
                     ProbeLight(client);
                     ReadMonitoringBack(client);
+                    LogParametricBands(client);
                     LogInputs(client);
                     var held = Carrying(client);
                     carrying = held?.Name ?? adapter;
@@ -1000,9 +1044,7 @@ public sealed class HeadsetService : IDisposable
                     _ui.Post(() => WheelMoved?.Invoke(position));
                 continue;
             }
-            if (!authoritative && _owned.TryGetValue(pair.Key, out long until) && until > now)
-                continue;
-            _owned.TryRemove(pair.Key, out _);
+            if (!_owned.Takes(pair.Key, now, authoritative)) continue;
             bool had = _values.TryGetValue(pair.Key, out var existing);
             if (had
                 && existing.ValueKind == pair.Value.ValueKind
@@ -1018,18 +1060,10 @@ public sealed class HeadsetService : IDisposable
     /// <summary>Where a lighting brightness actually has to be written.</summary>
     /// <remarks>
     /// <para>
-    /// The two LED keys are roles, not addresses. Each transmitter slot is a
-    /// block (0x400, 0x420, 0x440, 0x460), and a slot's two brightnesses sit at
-    /// +1 and +2 inside its own block, so 0x401 and 0x402 on the wire are slot
-    /// one's. Measured with the Charging Dock in slot two and the USB
-    /// Transmitter in slot one: writing 0x421 moved the dock's values and 0x401
-    /// moved the transmitter's.
-    /// </para>
-    /// <para>
     /// The app shows the active transmitter's brightnesses under 0x401/0x402,
-    /// so writes are translated here to the active slot's block. The keys then
-    /// mean "the LEDs of the transmitter you are using" for reads and writes
-    /// alike.
+    /// so writes are translated to the active slot's block; see
+    /// <see cref="Transmitters.LightingKeyFor"/>. The keys then mean "the LEDs
+    /// of the transmitter you are using" for reads and writes alike.
     /// </para>
     /// <para>
     /// A headset that keeps its light elsewhere, as the Atlas Air does, has
@@ -1037,9 +1071,13 @@ public sealed class HeadsetService : IDisposable
     /// </para>
     /// </remarks>
     private int OnTheWire(int key) =>
-        key is 0x401 or 0x402 && Model?.OwnKeys.ContainsKey(key) != true
-            ? _lightingBlock + (key - 0x400)
+        SlotLight(key) && _lightingSlot is int slot
+            ? Transmitters.LightingKeyFor(key, slot)
             : HeadsetModels.KeyOnHeadset(Model, key);
+
+    /// <summary>Whether a key is one of the two lighting roles that belong in the active slot's block; see <see cref="OnTheWire"/>.</summary>
+    /// <remarks>Until a slot read finds the slot in use, a write to one is not sent: in the first slot's block it would change another transmitter's light.</remarks>
+    private bool SlotLight(int key) => key is 0x401 or 0x402 && Model?.OwnKeys.ContainsKey(key) != true;
 
     /// <summary>The groups of settings to ask the connected headset for; see <see cref="HeadsetModels.CategoriesOf"/>.</summary>
     private IEnumerable<string> Categories() => HeadsetModels.CategoriesOf(Model);
@@ -1057,6 +1095,7 @@ public sealed class HeadsetService : IDisposable
     private void Forget()
     {
         _link.Forget();
+        _lightingSlot = null;
         _batteryTrend.Reset();
         FileLoudness(null);
         if (_values.IsEmpty && _owned.IsEmpty) return;
@@ -1125,6 +1164,10 @@ public sealed class HeadsetService : IDisposable
             _toldQuiet.Clear();
             _channelStopped = false;
             client.Wrote += attempt => Wrote?.Invoke(attempt);
+            client.Undecoded += fragment =>
+            {
+                if (_toldUndecoded.Add(fragment)) AppLog.Write($"headset: a reply did not parse: {fragment}");
+            };
             Model = HeadsetModels.Of(client.ProductId);
             if (client.Name != DeviceName)
                 AppLog.Write(client.Name.Length > 0
@@ -1150,7 +1193,9 @@ public sealed class HeadsetService : IDisposable
     /// Each is asked first whether the headset is linked to it, a question it
     /// answers itself (<see cref="LinkInquiry"/>). One that answers no has a
     /// working channel and no headset to speak for, and is asked again next
-    /// time rather than restarted: the restart switches the headset off.
+    /// time rather than restarted: the restart switches the headset off. One
+    /// whose answer cannot be read has a working channel too, and is treated
+    /// the same way.
     /// </para>
     /// <para>
     /// The next ask, a few seconds later, finds out whether a restart worked: a
@@ -1173,21 +1218,24 @@ public sealed class HeadsetService : IDisposable
             var device = present.First(d => d.Path == path);
             try
             {
-                bool? linked = HidrawTransport.AskLinked(device, LinkWait);
-                bool stopped = SilentRestarts.ChannelStopped(linked);
+                var (answer, reply) = HidrawTransport.AskLinked(device, LinkWait);
+                bool stopped = SilentRestarts.ChannelStopped(answer);
                 _channelStopped |= stopped;
-                if (!SilentRestarts.Needed(linked, stopped && RuleOutOfDate()))
+                if (!SilentRestarts.Needed(answer, stopped && RuleOutOfDate()))
                 {
                     _restarts.Retry(path);
                     if (_toldUnlinked.Add(path))
-                        AppLog.Write(stopped
-                            ? $"headset: the transmitter at {path} gave no answer to the link question, so it is restarted once this version's access rule is in"
-                            : $"headset: the transmitter at {path} answers, and says no headset is linked to it, so it is left as it is");
+                        AppLog.Write(answer switch
+                        {
+                            LinkAnswer.None => $"headset: the transmitter at {path} gave no answer to the link question, so it is restarted once this version's access rule is in",
+                            LinkAnswer.Unreadable => $"headset: the transmitter at {path} answered the link question with a reply Neap cannot read ({reply}), so it is left as it is",
+                            _ => $"headset: the transmitter at {path} answers, and says no headset is linked to it, so it is left as it is",
+                        });
                     continue;
                 }
                 _toldUnlinked.Remove(path);
                 AppLog.Write($"headset: the transmitter at {path} "
-                    + (linked is null ? "gave no answer to the link question" : "says the headset is linked, and answers nothing else")
+                    + (answer == LinkAnswer.None ? "gave no answer to the link question" : "says the headset is linked, and answers nothing else")
                     + ", so it is restarted");
                 var heard = HidrawTransport.Restart(device, RestartListen);
                 AppLog.Write($"headset: restarted the silent transmitter at {path}, and read {heard.Count} reports with something in them as it came back"
@@ -1218,7 +1266,7 @@ public sealed class HeadsetService : IDisposable
     {
         try
         {
-            return HidrawTransport.AskLinked(device, LinkWait) is null;
+            return SilentRestarts.ChannelStopped(HidrawTransport.AskLinked(device, LinkWait).Answer);
         }
         catch (TransportException ex)
         {
@@ -1312,10 +1360,15 @@ public sealed class HeadsetService : IDisposable
 
         // A dropped read comes back as four empty slots. Keeping that
         // would wipe the list the moment a reply went missing, so only a
-        // read that found something replaces what we knew.
+        // read that found something replaces what we knew, and a slot whose
+        // record did not parse keeps what we knew of it.
+        foreach (var slot in all)
+            if (!slot.Unreadable) _toldUnreadable.Remove(slot.Slot);
+            else if (_toldUnreadable.Add(slot.Slot))
+                AppLog.Write($"headset: transmitter slot {slot.Slot}'s record did not parse, so what Neap knew of it is kept");
         if (all.Any(t => t.Paired))
         {
-            var known = all.Where(t => t.Paired).ToList();
+            var known = Transmitters.AfterRead(_known, all);
             NoteSpare(_known, known);
             _known = known;
             _ui.Post(() => TransmittersChanged?.Invoke());
@@ -1324,7 +1377,7 @@ public sealed class HeadsetService : IDisposable
         // The dock's two lighting brightnesses come back inside its slot and
         // nowhere else, so take them out here or both LED rows have no value.
         var active = all.FirstOrDefault(t => t.Active);
-        if (active is not null) _lightingBlock = 0x400 + 0x20 * (active.Slot - 1);
+        if (active is not null) _lightingSlot = active.Slot;
 
         var lighting = Transmitters.Lighting(all);
         if (lighting.Count > 0)
@@ -1403,7 +1456,7 @@ public sealed class HeadsetService : IDisposable
     }
 
     private static string QuietDetail =>
-        StateCopy.WhatOff + " " + StateCopy.FixOff + " " + StateCopy.FallbackOff;
+        Strings.Format("Text_ThreeSentences", StateCopy.WhatOff, StateCopy.FixOff, StateCopy.FallbackOff);
 
     /// <summary>The detail shown when the headset's settings cannot be reached.</summary>
     /// <remarks>
@@ -1422,10 +1475,10 @@ public sealed class HeadsetService : IDisposable
     /// </para>
     /// </remarks>
     private static string UnreachableDetail =>
-        StateCopy.WhatUnreachable + " " + StateCopy.FixUnreachable;
+        Strings.Format("Text_TwoSentences", StateCopy.WhatUnreachable, StateCopy.FixUnreachable);
 
     private static string UnreachableNoSoundDetail =>
-        StateCopy.WhatUnreachableNoSound + " " + StateCopy.FixUnreachable;
+        Strings.Format("Text_TwoSentences", StateCopy.WhatUnreachableNoSound, StateCopy.FixUnreachable);
 
     /// <summary>Show a new status, when the tracker decided one.</summary>
     private void Publish(HeadsetStatus? next)

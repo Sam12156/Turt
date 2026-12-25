@@ -24,7 +24,7 @@ namespace Neap.Desktop;
 /// <remarks>
 /// The mix, the chat wheel and the headset's own controls are the point of
 /// running, and none of them need a window. A click on the icon opens the
-/// mini panel, with the four settings changed mid-game; the window and Quit
+/// mini panel, with the settings changed mid-game; the window and Quit
 /// are on the icon's menu.
 /// </remarks>
 public partial class MainWindow : IDisposable
@@ -52,7 +52,7 @@ public partial class MainWindow : IDisposable
         // A second launch asks this copy for its window, and an update
         // restarts it, whether or not there is an icon.
         OneCopy.Current?.ListenForShow(() => Dispatcher.UIThread.Post(Reveal));
-        AppServices.Updates.Installed += program => Dispatcher.UIThread.Post(() => _ = Restart(program));
+        AppServices.Updates.Installed += OnUpdateInstalled;
 
         // Without an icon to be got back by, the window closing closes the app,
         // and the mini panel, which only the icon opens, is not offered.
@@ -81,14 +81,22 @@ public partial class MainWindow : IDisposable
         AppServices.Hotkeys.MiniPanelPressed += () => Summon(NotificationArea());
         if (Application.Current is { } app) TrayIcon.SetIcons(app, new TrayIcons { _tray });
 
-        AppServices.Updates.Found += release => Dispatcher.UIThread.Post(() => TellAboutUpdate(release));
+        AppServices.Updates.Found += OnUpdateFound;
 
-        AppServices.Headset.StatusChanged += _ => Dispatcher.UIThread.Post(PaintTray);
-        AppServices.Headset.Changed += () => Dispatcher.UIThread.Post(PaintTray);
-        AppServices.AudioRoute.Changed += () => Dispatcher.UIThread.Post(PaintTray);
+        AppServices.Headset.StatusChanged += OnHeadsetStatus;
+        AppServices.Headset.Changed += PostPaintTray;
+        AppServices.AudioRoute.Changed += PostPaintTray;
         AppServices.Headset.AccessChanged += PaintTray;
         PaintTray();
     }
+
+    private void OnUpdateInstalled(string program) => Dispatcher.UIThread.Post(() => _ = Restart(program));
+
+    private void OnUpdateFound(Release release) => Dispatcher.UIThread.Post(() => TellAboutUpdate(release));
+
+    private void OnHeadsetStatus(HeadsetStatus status) => PostPaintTray();
+
+    private void PostPaintTray() => Dispatcher.UIThread.Post(PaintTray);
 
     /// <summary>Takes the mini panel off the icon's menu and closes it when it is switched off, and puts it back when it is switched on.</summary>
     public void MiniPanelSettingChanged()
@@ -108,12 +116,24 @@ public partial class MainWindow : IDisposable
     /// <summary>Opens the mini panel by the given point, or closes it when it is open.</summary>
     /// <param name="click">Where the icon was clicked, or the notification area for its key; null puts it in the main screen's corner.</param>
     /// <remarks>
+    /// <para>
     /// A click on the icon takes focus from an open panel, which closes it
     /// before the click arrives; <see cref="MiniPanel.Opens"/> tells that
     /// click apart from one that asks to open it.
+    /// </para>
+    /// <para>
+    /// While work is held over the main window, the window comes forward
+    /// instead: the panel's controls would reach past it.
+    /// </para>
     /// </remarks>
     private void ToggleMini(PixelPoint? click)
     {
+        if (TakeoverLayer.Held)
+        {
+            AppLog.Write("mini panel: not opened, as work is under way over the window, so the window shows it");
+            Reveal();
+            return;
+        }
         if (!MiniPanel.Opens(_mini is not null, Stopwatch.GetElapsedTime(_miniClosedAt)))
         {
             _mini?.Close();
@@ -216,16 +236,18 @@ public partial class MainWindow : IDisposable
     /// <summary>Whether the taskbar is light.</summary>
     /// <remarks>
     /// Windows has a taskbar shade, set apart from the app's own theme. A Linux
-    /// panel gives no such answer and is dark far more often than not, so it
-    /// is taken as dark.
+    /// panel gives no such answer, so Core judges it from the desktop and its theme.
     /// </remarks>
-    private static bool TaskbarShadeIsLight() => OperatingSystem.IsWindows() && TaskbarIsLight();
+    private static bool TaskbarShadeIsLight() => OperatingSystem.IsWindows()
+        ? TaskbarIsLight()
+        : PanelShade.IsLight(Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"),
+            Application.Current?.PlatformSettings?.GetColorValues().ThemeVariant == PlatformThemeVariant.Light);
 
     [SupportedOSPlatform("windows")]
     private static bool TaskbarIsLight() =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) is 1;
 
-    /// <summary>Redraws the icon when Windows reports a colour change, such as the taskbar's shade.</summary>
+    /// <summary>Redraws the icon when the system reports a colour change, such as the taskbar's shade or the desktop's theme.</summary>
     private void RepaintTrayPicture(object? sender, PlatformColorValues colours) =>
         Dispatcher.UIThread.Post(() =>
         {
@@ -290,6 +312,8 @@ public partial class MainWindow : IDisposable
             return;
         }
         e.Cancel = true;
+        // Hiding the window would hide work under way over it.
+        if (TakeoverLayer.Held) return;
         _ = TellThemOnceThenHide();
     }
 
@@ -351,22 +375,45 @@ public partial class MainWindow : IDisposable
         Activate();
     }
 
+    /// <summary>Stops following the services and takes the icon away.</summary>
+    /// <remarks>
+    /// The services outlive the window, and a change already on its way when
+    /// the app stops would otherwise reach an icon that has gone.
+    /// </remarks>
     public void Dispose()
     {
         if (Application.Current?.PlatformSettings is { } settings) settings.ColorValuesChanged -= RepaintTrayPicture;
+        AppServices.Updates.Installed -= OnUpdateInstalled;
+        AppServices.Updates.Found -= OnUpdateFound;
+        AppServices.Headset.StatusChanged -= OnHeadsetStatus;
+        AppServices.Headset.Changed -= PostPaintTray;
+        AppServices.AudioRoute.Changed -= PostPaintTray;
+        AppServices.Headset.AccessChanged -= PaintTray;
         _tray?.Dispose();
+        _tray = null;
         GC.SuppressFinalize(this);
     }
 
+    /// <remarks>
+    /// Not while the headset's firmware is being written: a write stopped part
+    /// way can leave the headset unable to start. The window comes forward
+    /// instead, with the run's dialog over it saying what it is doing.
+    /// </remarks>
     private void Quit()
     {
+        if (AppServices.Firmware.Busy)
+        {
+            AppLog.Write("quit from the notification area: not while the firmware is being written, so the window shows the run");
+            Reveal();
+            return;
+        }
         AppLog.Write("quit from the notification area");
         StopRunning();
         Shutdown();
     }
 
-    private static void Shutdown() =>
-        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+    private static void Shutdown(int exitCode = 0) =>
+        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown(exitCode);
 
     /// <summary>Puts the volumes back, lets go of the headset and takes the icon away, before the window closes.</summary>
     private void StopRunning()

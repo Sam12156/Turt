@@ -45,6 +45,51 @@ public class TransmittersTests
         Assert.False(Transmitters.Describe(3, default).Answered);
 
     [Fact]
+    public void ASlotWithNoAnswerIsNotUnreadable() =>
+        Assert.False(Transmitters.Describe(3, default).Unreadable);
+
+    [Fact]
+    public void AnEmptySlotIsReadable() =>
+        Assert.False(Transmitters.Describe(3, Empty).Unreadable);
+
+    [Theory]
+    [InlineData("\"garbled\"")]
+    [InlineData("{\"control\":[\"0\",\"80\",\"30\"]}")]
+    [InlineData("{\"info\":[\"2\",\"17\"]}")]
+    public void ASlotThatDoesNotParseIsUnreadableNotEmpty(string reply)
+    {
+        var slot = Transmitters.Describe(2, JsonDocument.Parse(reply).RootElement);
+
+        Assert.True(slot.Unreadable);
+        Assert.True(slot.Answered);
+        Assert.False(slot.Active);
+    }
+
+    [Fact]
+    public void AnUnreadableSlotKeepsWhatWasKnownOfIt()
+    {
+        var known = new[] { Transmitters.Describe(2, Dock) };
+        var read = new[]
+        {
+            Transmitters.Describe(1, Empty),
+            Transmitters.Describe(2, JsonDocument.Parse("\"garbled\"").RootElement),
+        };
+
+        Assert.Equal(known, Transmitters.AfterRead(known, read));
+    }
+
+    [Fact]
+    public void AReadableSlotReplacesWhatWasKnownOfIt()
+    {
+        var usb = Transmitters.Describe(1, Slot(
+            "\"1\",\"33\",\"0\",\"0\",\"1\",\"10F5\",\"229D\",\"4.107.703.0\",\"11:22:33:44:55:66\""));
+        var known = new[] { Transmitters.Describe(2, Dock) };
+        var read = new[] { usb, Transmitters.Describe(2, Empty) };
+
+        Assert.Equal([usb], Transmitters.AfterRead(known, read));
+    }
+
+    [Fact]
     public void AnUnknownProductSaysSo()
     {
         var odd = Transmitters.Describe(1, Slot(
@@ -147,5 +192,50 @@ public class TransmittersTests
     public void KnowsEachPieceOfTheFamily(ushort product, Transmitters.Piece piece)
     {
         Assert.Equal(piece, Transmitters.PieceOf(product));
+    }
+
+    [Theory]
+    [InlineData(1, 0x400)]
+    [InlineData(2, 0x420)]
+    [InlineData(3, 0x440)]
+    [InlineData(4, 0x460)]
+    public void EachSlotsRecordSitsInItsOwnBlock(int slot, int key)
+    {
+        Assert.Equal(key, Transmitters.BlockOf(slot));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void ASlotOutsideOneToFourHasNoBlock(int slot)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Transmitters.BlockOf(slot));
+    }
+
+    [Theory]
+    [InlineData(0x401, 1, 0x401)]
+    [InlineData(0x402, 1, 0x402)]
+    [InlineData(0x401, 2, 0x421)]
+    [InlineData(0x402, 2, 0x422)]
+    [InlineData(0x401, 4, 0x461)]
+    public void ALightWriteGoesToTheActiveSlotsBlock(int role, int activeSlot, int wire)
+    {
+        Assert.Equal(wire, Transmitters.LightingKeyFor(role, activeSlot));
+    }
+
+    [Theory]
+    [InlineData(0x400, 1)]
+    [InlineData(0x403, 1)]
+    [InlineData(0x401, 0)]
+    [InlineData(0x401, 5)]
+    public void OnlyALightRoleInARealSlotHasAWireKey(int role, int activeSlot)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Transmitters.LightingKeyFor(role, activeSlot));
+    }
+
+    [Fact]
+    public void ASlotsCategoryReadsAtItsBlock()
+    {
+        Assert.Equal(Transmitters.BlockOf(3), Verbs.TransmitterKey("TX3"));
     }
 }

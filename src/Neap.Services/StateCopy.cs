@@ -91,15 +91,22 @@ public static class StateCopy
     /// <summary>What still moves the mix when the wheel cannot.</summary>
     /// <remarks>
     /// The keyboard is named precisely. The shortcuts ship off, so this gives
-    /// the actual keys when they are on, and only names them when they are
-    /// not: the mix card's "Keyboard shortcuts" link beside it turns them on.
+    /// the actual keys when they are on, and when they are not, says where
+    /// they are turned on: the Settings button on Home's Game and chat card,
+    /// which nothing else in the window points to.
     /// </remarks>
     public static string MixWithoutWheel()
     {
         var keys = AppServices.Hotkeys;
         if (!keys.Supported) return Strings.Get("State_MixWithDial");
-        return keys.Enabled
-            ? Strings.Format("State_MixWithKeys", keys.Key(MixKey.TowardGame), keys.Key(MixKey.TowardChat))
-            : Strings.Get("State_MixKeysInSettings");
+        if (!keys.Enabled) return Strings.Get("State_MixKeysInSettings");
+        // A key the system refused does nothing, so it is not offered.
+        var working = new[] { MixKey.TowardGame, MixKey.TowardChat }.Where(which => keys.Trouble(which) is null).ToList();
+        return working.Count switch
+        {
+            2 => Strings.Format("State_MixWithKeys", keys.Key(MixKey.TowardGame), keys.Key(MixKey.TowardChat)),
+            1 => Strings.Format("State_MixWithKey", keys.Key(working[0])),
+            _ => Strings.Get("State_MixWithDial"),
+        };
     }
 }

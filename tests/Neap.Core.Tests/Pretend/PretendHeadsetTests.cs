@@ -39,6 +39,13 @@ public class PretendHeadsetTests
     // -- the shape of what it says -------------------------------------------
 
     [Fact]
+    public void ThePretendAtlasAirsTransmitterGivesTheRealOnesName()
+    {
+        Assert.Equal("Atlas Air", new PretendHeadset(atlas: true).Open().Name);
+        Assert.Equal(PretendHeadset.HeadsetName, new PretendHeadset().Open().Name);
+    }
+
+    [Fact]
     public void AGeneralStateReplyHasTheDocumentedShape()
     {
         var link = new PretendHeadset().Open();
@@ -248,6 +255,37 @@ public class PretendHeadsetTests
         Assert.Equal(Core.Audio.LoudnessBoost.StockDb, client!.ReadLoudness(TimeSpan.FromSeconds(1)));
     }
 
+    [Fact]
+    public void TheLoudnessLevelIsSetOnAHeadsetThatTakesItAndSaidToTheRecording()
+    {
+        var headset = new PretendHeadset();
+        using var client = new HeadsetClient(allowWrites: true, transport: headset.Open());
+        var attempts = new List<WriteAttempt>();
+        client.Wrote += attempts.Add;
+
+        client.SetLoudness(-6f);
+
+        Assert.Equal(-6f, headset.LoudnessDb);
+        var attempt = Assert.Single(attempts);
+        Assert.Null(attempt.Refused);
+        Assert.Equal(HeadsetClient.LoudnessName, attempt.Name);
+        Assert.Equal("-6 dB", attempt.Value);
+    }
+
+    [Fact]
+    public void TheLoudnessLevelIsNotSentToAHeadsetItIsNotKnownFor()
+    {
+        var headset = new PretendHeadset(atlas: true);
+        using var client = new HeadsetClient(allowWrites: true, transport: headset.Open());
+        var attempts = new List<WriteAttempt>();
+        client.Wrote += attempts.Add;
+
+        Assert.Throws<InvalidOperationException>(() => client.SetLoudness(-6f));
+
+        Assert.Equal(Core.Audio.LoudnessBoost.StockDb, headset.LoudnessDb);
+        Assert.NotNull(Assert.Single(attempts).Refused);
+    }
+
     /// <summary>As one owner's recording showed it at the start.</summary>
     [Fact]
     public void AnAtlasAirAnswersAsOneOwnersDid()
@@ -266,10 +304,11 @@ public class PretendHeadsetTests
     [Fact]
     public void AnAtlasAirKeepsItsTransmittersLightInAGroupOfItsOwn()
     {
+        // Sent as the frame itself: the client sends 0x430 only to a headset
+        // it knows as an Atlas Air, which this release does not.
         var headset = new PretendHeadset(atlas: true);
-        using var client = new HeadsetClient(allowWrites: true, transport: headset.Open());
-
-        client.Set(0x430, 30);
+        Exchange(headset.Open(), Frames.SetKey(0x430, 30));
+        using var client = new HeadsetClient(transport: headset.Open());
 
         Assert.Equal("30", headset.Value(0x430));
         Assert.Equal("30", client.ReadCategory("TX", TimeSpan.FromSeconds(1))["430"].GetString());
@@ -490,7 +529,7 @@ public class PretendHeadsetTests
         using var client = new HeadsetClient(allowWrites: true, transport: headset.Open());
 
         PresetStore.Save(client, "Bass & Treble 2", Enumerable.Range(1, 10).ToArray(), Bank.Game, hint: 19);
-        var saved = PresetStore.ReadCustoms(client, Bank.Game, Window).Single(p => p.Name == "Bass & Treble 2");
+        var saved = PresetStore.ReadCustoms(client, Bank.Game, Window).Presets.Single(p => p.Name == "Bass & Treble 2");
 
         Assert.Equal(18, saved.Id);
         Assert.Equal(Enumerable.Range(1, 10), saved.Bands);
@@ -505,7 +544,7 @@ public class PretendHeadsetTests
 
         PresetStore.Delete(client, "Night Raid", Bank.Game);
 
-        Assert.DoesNotContain(PresetStore.ReadCustoms(client, Bank.Game, Window), p => p.Name == "Night Raid");
+        Assert.DoesNotContain(PresetStore.ReadCustoms(client, Bank.Game, Window).Presets, p => p.Name == "Night Raid");
         Assert.Equal(1, PresetStore.Count(client, Bank.Game, Window));
     }
 

@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Neap.Core.Audio;
+using Neap.Core.Firmware;
 using Neap.Core.Hid;
+using Neap.Core.Presets;
 using Neap.Core.Protocol;
 using Neap.Core.Settings;
 
@@ -18,7 +20,8 @@ public class WritesDisabledException : Exception
 /// <param name="Value">The value as sent, or as asked for when it was not.</param>
 /// <param name="Refused">Why it was not sent, or null when it was.</param>
 /// <param name="Setting">The setting it was checked as, where the headset keeps that setting at <paramref name="Key"/>; see <see cref="HeadsetModels.CheckedAs"/>.</param>
-public sealed record WriteAttempt(int Key, string Value, string? Refused, int? Setting = null);
+/// <param name="Name">What the change is called, for one that is not a setting at a key, such as the loudness level; then <paramref name="Key"/> is zero.</param>
+public sealed record WriteAttempt(int Key, string Value, string? Refused, int? Setting = null, string? Name = null);
 
 /// <summary>
 /// Reads and writes headset settings. Reads are always allowed; a write needs
@@ -73,6 +76,16 @@ public sealed class HeadsetClient : IDisposable
     /// silent, and the two need telling apart when the headset reads as off.
     /// </remarks>
     public string? Unanswered { get; private set; }
+
+    /// <summary>The reply the last <see cref="ReadCategory"/> got for its category when that reply did not decode, or null.</summary>
+    /// <remarks>A reply that arrived and could not be read is not silence, and is told apart from it.</remarks>
+    public string? Unparsed { get; private set; }
+
+    /// <summary>Raised with each event that did not decode, once for each <see cref="ReadCategory"/> it arrives during or after; see <see cref="EventParser"/>.</summary>
+    public event Action<string>? Undecoded;
+
+    /// <summary>The events that did not decode since the last <see cref="ReadCategory"/> began.</summary>
+    private readonly List<(string Category, string Fragment)> _undecoded = [];
 
     /// <param name="allowWrites">Whether this client may write to the headset at all.</param>
     /// <param name="transport">The channel to the device, or the first plugged in to ask when none is given.</param>
@@ -227,7 +240,14 @@ public sealed class HeadsetClient : IDisposable
         if (payload.IsEmpty) return [];
 
         _buffer.AddRange(payload.ToArray());
-        var (events, remainder) = EventParser.Consume(_buffer.ToArray());
+        var (events, remainder, undecoded) = EventParser.Consume(_buffer.ToArray());
+        // One that did not decode stays in the buffer, so it is found again
+        // with each report read until the next request clears it.
+        foreach (var each in undecoded.Where(each => !_undecoded.Contains(each)))
+        {
+            _undecoded.Add(each);
+            Undecoded?.Invoke(each.Fragment);
+        }
         _buffer.Clear();
         // Keep the tail bounded: a reply we never complete must not grow
         // without limit.
@@ -268,6 +288,8 @@ public sealed class HeadsetClient : IDisposable
         _heard = null;
         _reads = 0;
         Unanswered = null;
+        Unparsed = null;
+        _undecoded.Clear();
         var values = new Dictionary<string, JsonElement>();
         var clock = Stopwatch.StartNew();
         var sinceRead = new Stopwatch();
@@ -290,6 +312,7 @@ public sealed class HeadsetClient : IDisposable
             if (rest > 0) Thread.Sleep((int)rest);
         }
         if (values.Count == 0 && _heard is not null) Unanswered = Convert.ToHexString(_heard);
+        if (values.Count == 0) Unparsed = _undecoded.Find(u => u.Category == category).Fragment;
         return values;
     }
 
@@ -318,18 +341,19 @@ public sealed class HeadsetClient : IDisposable
     /// <param name="categories">The categories to read: every headset's, unless given.</param>
     /// <param name="unanswered">
     /// Given, each category that gave no answer is added to it, with what
-    /// arrived instead in hex, or null when nothing did; see <see cref="Unanswered"/>.
+    /// arrived instead in hex, or null when nothing did (see <see cref="Unanswered"/>),
+    /// and its reply when one arrived and did not decode (see <see cref="Unparsed"/>).
     /// </param>
     public Dictionary<string, JsonElement> ReadAll(
         TimeSpan? wait = null, IEnumerable<string>? categories = null,
-        ICollection<(string Category, string? Heard)>? unanswered = null)
+        ICollection<(string Category, string? Heard, string? Unparsed)>? unanswered = null)
     {
         var window = wait ?? TimeSpan.FromMilliseconds(1200);
         var values = new Dictionary<string, JsonElement>();
         foreach (var category in categories ?? Verbs.SettingCategories)
         {
             var answer = ReadCategory(category, window);
-            if (answer.Count == 0) unanswered?.Add((category, Unanswered));
+            if (answer.Count == 0) unanswered?.Add((category, Unanswered, Unparsed));
             foreach (var pair in answer)
                 values[pair.Key] = pair.Value;
         }
@@ -394,7 +418,7 @@ public sealed class HeadsetClient : IDisposable
             if (!AllowWrites)
                 throw new WritesDisabledException(
                     $"refusing to set 0x{key:x}: this client is read-only");
-            wire = Registry.WireValue(key, value, checkedAs);
+            wire = Registry.WireValue(key, value, checkedAs, HeadsetModels.Of(ProductId));
             _transport.SendOutput(Frames.SetKey(key, wire, NextCounter()));
             _lastSet = Stopwatch.GetTimestamp();
         }
@@ -431,12 +455,156 @@ public sealed class HeadsetClient : IDisposable
     /// range. The headset sends no reply; confirm it with <see cref="ReadLoudness"/>.
     /// </summary>
     /// <exception cref="WritesDisabledException">The client is read-only.</exception>
+    /// <exception cref="InvalidOperationException">The headset is not one the command is known for.</exception>
+    /// <remarks>
+    /// The level is kept by the headset, so it is sent only to a headset known
+    /// to take it, as <see cref="Set"/> sends only a key known to be safe.
+    /// </remarks>
     public void SetLoudness(float db)
     {
-        if (!AllowWrites)
-            throw new WritesDisabledException("refusing to set the loudness level: this client is read-only");
-        _transport.SendOutput(LoudnessBoost.SetFrame(db, RelayThroughBase));
-        _lastSet = Stopwatch.GetTimestamp();
+        float level = LoudnessBoost.ClampLevel(db);
+        string value = string.Create(CultureInfo.InvariantCulture, $"{level:0.#} dB");
+        SendDsp(LoudnessName, value, "the loudness level",
+            HeadsetModels.Of(ProductId) is { HasLoudnessBoost: true },
+            () => _transport.SendOutput(LoudnessBoost.SetFrame(level, RelayThroughBase)));
+    }
+
+    /// <summary>What a recording calls the loudness level, which no setting key holds.</summary>
+    public const string LoudnessName = "loudness_level";
+
+    /// <summary>How long to wait for a band's reply before giving up.</summary>
+    /// <remarks>A dock sends no reply, so a missing one is not proof the set did not land.</remarks>
+    private static readonly TimeSpan BandWait = TimeSpan.FromMilliseconds(700);
+
+    /// <summary>
+    /// Reads one game equaliser band's frequency, width, gain or filter, or
+    /// null when the headset gives no valid reply.
+    /// </summary>
+    /// <param name="band">The band, counted from zero.</param>
+    /// <param name="parameter">What to read.</param>
+    /// <param name="wait">How long to wait for the reply; a short while when not given.</param>
+    public double? ReadBand(int band, BandParameter parameter, TimeSpan? wait = null) =>
+        Exchange(BandFrames.ReadFrame(band, parameter, RelayThroughBase),
+            report => BandFrames.ValueInReply(report, band, parameter), wait ?? BandWait);
+
+    /// <summary>
+    /// Sets one game equaliser band's frequency, width, gain or filter. The
+    /// headset keeps the change and sends no reply; confirm it with
+    /// <see cref="ReadBand"/> where the headset answers.
+    /// </summary>
+    /// <param name="write">The band, the parameter and its value.</param>
+    /// <exception cref="WritesDisabledException">The client is read-only.</exception>
+    /// <exception cref="InvalidOperationException">The headset is not one the command is known for.</exception>
+    /// <exception cref="ArgumentException">The value is not one a band may hold; see <see cref="BandWrites.InRange"/>.</exception>
+    public void SetBand(BandWrite write)
+    {
+        string value = string.Create(CultureInfo.InvariantCulture, $"{write.Value:0.####}");
+        SendDsp($"parametric_band_{write.Band}_{write.Parameter}".ToLowerInvariant(), value, "a parametric band",
+            HeadsetModels.Of(ProductId) is { HasParametricBands: true },
+            () =>
+            {
+                if (!BandWrites.InRange(write))
+                    throw new ArgumentException($"refusing to set a parametric band: band {write.Band}'s {write.Parameter} cannot be {value}");
+                _transport.SendOutput(BandFrames.SetFrame(write, RelayThroughBase));
+            });
+    }
+
+    /// <summary>How long to listen for a stored record, and how many times to ask.</summary>
+    /// <remarks>About half of single reads get no reply, so a missing one is asked again.</remarks>
+    private static readonly TimeSpan RecordWait = TimeSpan.FromSeconds(2);
+
+    private const int RecordTries = 3;
+
+    /// <summary>The pause between the reports of a long write.</summary>
+    private static readonly TimeSpan BetweenReports = TimeSpan.FromMilliseconds(10);
+
+    /// <summary>What a recording calls a write of the game equaliser's stored record.</summary>
+    public const string GameEqRecordName = "game_eq_record";
+
+    /// <summary>
+    /// The stored record the last <see cref="ReadGameEqRecord"/> was given and
+    /// did not understand, in hex; null when it understood it or none came.
+    /// </summary>
+    public string? UnreadableRecord { get; private set; }
+
+    /// <summary>
+    /// Reads the game equaliser's stored record, or null when the headset gives
+    /// none or one Neap does not understand.
+    /// </summary>
+    /// <remarks>
+    /// Proven over the cable and through the Charging Dock, which passes the
+    /// reply back. A record that comes but is not understood is kept in
+    /// <see cref="UnreadableRecord"/>, so it is not taken for no reply.
+    /// </remarks>
+    public GameEqRecord? ReadGameEqRecord()
+    {
+        UnreadableRecord = null;
+        for (int attempt = 0; attempt < RecordTries; attempt++)
+        {
+            var reader = new NvKeyReader(GameEqRecord.Length);
+            foreach (var report in NvKey.ReadReports(GameEqRecord.Key, GameEqRecord.Length, RelayThroughBase))
+                _transport.SendOutput(report);
+
+            var clock = Stopwatch.StartNew();
+            while (clock.Elapsed < RecordWait)
+            {
+                var input = _transport.GetInput();
+                reader.Add(input);
+                if (reader.Record(GameEqRecord.Header) is { } bytes)
+                {
+                    var record = GameEqRecord.Parse(bytes);
+                    if (record is null) UnreadableRecord = Convert.ToHexString(bytes);
+                    return record;
+                }
+                foreach (var evt in Ingest(input))
+                    if (evt.Kind == "UP") _setAside.Add(evt);
+                Thread.Sleep(4);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Writes the game equaliser's whole stored record. The headset keeps it;
+    /// confirm it by reading it back.
+    /// </summary>
+    /// <param name="record">The record to write.</param>
+    /// <exception cref="WritesDisabledException">The client is read-only.</exception>
+    /// <exception cref="InvalidOperationException">The headset is not one the record is known for.</exception>
+    public void WriteGameEqRecord(GameEqRecord record)
+    {
+        string value = record.GainCorrectionOn ? "gain correction on" : "gain correction off";
+        SendDsp(GameEqRecordName, value, "the game equaliser's record",
+            HeadsetModels.Of(ProductId) is { HasParametricBands: true },
+            () =>
+            {
+                foreach (var report in NvKey.WriteReports(GameEqRecord.Key, record.Bytes, RelayThroughBase))
+                {
+                    _transport.SendOutput(report);
+                    Thread.Sleep(BetweenReports);
+                }
+            });
+    }
+
+    /// <summary>Sends a stored sound parameter to a headset known to take it, and tells the log either way.</summary>
+    private void SendDsp(string name, string value, string what, bool headsetTakesIt, Action send)
+    {
+        try
+        {
+            if (!AllowWrites)
+                throw new WritesDisabledException($"refusing to set {what}: this client is read-only");
+            if (!headsetTakesIt)
+                throw new InvalidOperationException($"refusing to set {what}: this headset is not known to take it");
+            send();
+            _lastSet = Stopwatch.GetTimestamp();
+        }
+        catch (Exception ex)
+        {
+            Wrote?.Invoke(new WriteAttempt(0, value, ex.Message, Name: name));
+            throw;
+        }
+        Wrote?.Invoke(new WriteAttempt(0, value, null, Name: name));
     }
 
     /// <summary>Reads the gain the headset stores for mic monitoring, or null when it gives none; see <see cref="Sidetone"/>.</summary>
@@ -450,6 +618,29 @@ public sealed class HeadsetClient : IDisposable
     /// <summary>Reads the transmitter's light level as the transmitter gives it, or null when it gives none; see <see cref="TransmitterLight"/>.</summary>
     public int? ReadTransmitterLight(TimeSpan wait) =>
         Exchange(TransmitterLight.ReadFrame, report => TransmitterLight.LevelInReply(report), wait);
+
+    /// <summary>Reads a run of the headset's flash, or null when any part of it gives no reply; see <see cref="FlashRead"/>.</summary>
+    /// <param name="address">Where the run starts.</param>
+    /// <param name="length">How many bytes.</param>
+    /// <param name="wait">How long to wait for each four-byte read.</param>
+    public byte[]? ReadFlash(int address, int length, TimeSpan wait)
+    {
+        var run = new List<byte>();
+        int first = address & ~(FlashRead.WordSize - 1);
+        foreach (int word in FlashRead.Words(address, length))
+        {
+            uint? read = null;
+            for (int attempt = 0; attempt < FlashTries && read is null; attempt++)
+                read = Exchange(FlashRead.ReadFrame(word, RelayThroughBase), report => FlashRead.WordInReply(report, word), wait);
+            if (read is not uint bytes) return null;
+            run.AddRange(BitConverter.GetBytes(bytes));
+        }
+        return run.GetRange(address - first, length).ToArray();
+    }
+
+    /// <summary>How many times a four-byte flash read is asked before it is taken as unanswered.</summary>
+    /// <remarks>Reads through the dock go unanswered now and then (SP2Tools: about one in a thousand).</remarks>
+    private const int FlashTries = 3;
 
     /// <summary>
     /// Sends one request and watches the input report for a reply the matcher

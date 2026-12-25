@@ -1,5 +1,22 @@
 # Decisions
 
+## 2026-12-02 — Turt takes in Neap 0.5.1, keeping its mini panel and its cycle that skips off
+
+- **Options:** take Neap 0.5.1 whole; merge it and keep Turt's additions.
+- **Chosen:** merge Neap's v0.5.1 tag. Turt's mini panel keeps its dial,
+  rows and frosted glass, and its rows follow Neap's "Controls in the mini
+  panel" choice, with Superhuman Hearing as a row with a list of its sounds
+  and the profile bar under the header. The Mode button keeps Turt's choice
+  of cycle, but every cycle runs in Neap's one order (off, transparency,
+  cancelling), so skipping off steps between transparency and cancelling, and
+  no cycle of Turt's runs while the headset's edited firmware runs its own.
+  The updater fetches Turt's downloads from steeben/Turt and restarts
+  Turt.exe.
+- **Why:** the owner asked for Neap's features since 0.3.0. A merge keeps
+  Turt close to Neap, as for 0.3.0.
+- **Not yet tried on the headset:** the Mode button's cycles in the new
+  order, the Superhuman Hearing row, and the update from 0.3.1.
+
 ## 2026-10-25 — Turt takes in Neap 0.3.0, but keeps its own mini panel
 
 - **Options:** take Neap 0.3.0 whole, mini panel included; take its
@@ -15,6 +32,431 @@
   as it is. A merge keeps Turt close to Neap, so later releases come in the
   same way.
 - **Revisit if:** Turt's mini panel is to follow Neap's design after all.
+## 2026-11-12 — Transparency on the Mode button is one feature with two ways to it
+
+- **Options:** keep Neap's own cycle on Controls and the firmware's on the
+  Firmware page, with nothing joining them; show both on the Mode button's
+  card.
+- **Chosen:** both on the card, the owner's call. Neap's cycle is a job to
+  choose, and says it needs Neap running. Under the jobs a row names the
+  firmware's cycle, says whether it is on the headset and opens the Firmware
+  page; it is not a job, as putting it on takes a cable and a write. The row
+  shows where the Firmware page has been asked for in Settings, or the edit
+  is already on the headset.
+- **One order.** Both ways step off, transparency, cancelling, the
+  firmware's order, the owner's call, so the modes sit in the same order on
+  every screen whichever way is in use and the two ways share one name.
+  Neap's cycle ran off, cancelling, transparency before. It now goes to
+  transparency from off by turning the level down after the headset has
+  turned noise cancellation on, so that press passes through noise
+  cancellation for a moment, as the press to noise cancellation passes
+  through off; the level is not left at zero while off to avoid it, as the
+  button would then turn transparency on and off with Neap closed.
+- **Only one runs.** With the edit on, Neap's cycle is turned off and cannot
+  be turned on, by a profile either, so a press never steps twice. Taking
+  the edit off leaves the button at noise cancellation on and off: the cycle
+  chosen before the edit is not brought back, which could be weeks old. A
+  profile that asks for Neap's cycle keeps asking, and does not read as
+  edited while the headset runs its own.
+- **Read everywhere.** The flash is read on Linux too, where edits are not
+  written, since a headset edited on Windows runs its cycle on every PC.
+- **Why:** to a person it is one thing, three steps on the button, and the
+  two ways differ in what they need and where they work. Without the row,
+  nothing on Controls said the firmware way existed or why Neap's had gone.
+- **Not yet:** the edit as first written did not tell Neap the level, so the
+  modes shown were wrong after a press. The edit now sends it, seen on the
+  owner's headset the same day (headset tracker). The firmware's cycle
+  still comes back at full strength (BACKLOG.md).
+
+## 2026-11-12 — Which firmware runs the Mode button is read, not asked
+
+- **Options:** keep the Stock or Edited choice on Controls; read the noise
+  cycle edit from the headset's flash and keep the choice as a fallback;
+  read it and drop the choice.
+- **Chosen:** read it and drop the choice. Each time the headset connects
+  Neap reads the flash where the edit changes it, and noise cancellation's
+  modes and the Mode button's jobs follow what is there. What the flash last
+  said is kept for when it cannot be read: the headset off, or a write under
+  way.
+- **Why:** the owner's headset had the edit installed, shown as Installed on
+  the Firmware page, while Controls still said Stock, so the modes were in
+  the wrong order and the app's own cycle was still offered. Neap has read
+  the edits from the flash since 2 November, which the choice was made
+  before.
+- **Changes:** the Mode button's firmware choice in "Firmware edits ship in
+  0.5.0" (6 November).
+- **Revisit if:** a headset is found whose flash cannot be read through its
+  transmitter.
+
+## 2026-11-06 — Firmware edits ship in 0.5.0, on Windows, for the Stealth Pro II
+
+- **Options:** keep them out until checks 42 to 44 pass; ship them on
+  Windows and Linux; ship them on Windows only, with Linux in a test build.
+- **Chosen:** Windows only, the owner's call. `FirmwareEdit.Released` is on
+  for Windows, and the page, its switch in Settings and the Mode button's
+  firmware choice show only once a Stealth Pro II has connected
+  (`FirmwareEdit.Offered`). Linux testers get the page in test build
+  0.5.0.1.
+- **Why:** Neap's own writer has written and restored the owner's headset
+  on Windows (checks 37 to 41), which is what the hold of 22 October waited
+  for. It has never run on Linux. The edits are made for the Stealth Pro
+  II's firmware alone, so another headset has nothing to apply.
+- **Not yet tried on the headset:** unplugging part way (check 42), a
+  Swarm II recovery (43), Linux (44), and the run over the whole window,
+  the backups list and Restore from file, which have run only against the
+  pretend headset.
+- **Changes:** "Firmware edits wait for a later release" (22 October).
+- **Revisit if** a write on a user's headset goes wrong, or check 44 passes:
+  turn it on for Linux.
+
+## 2026-11-06 — Parametric is on for the Atlas Air in 0.5.0
+
+- **Options:** keep it in test builds only; turn it on for everyone.
+- **Chosen:** on for everyone, the owner's call; the Atlas Air has
+  `HasParametricBands`.
+- **Why:** both testers heard a band change in test build 0.4.0.1 (GitHub
+  issue 1), which is what the decision of 31 October waited for. One hears
+  crackling while a band is dragged, as the headset swaps filters with no
+  fade between them.
+- **Changes:** "Parametric is on for the Stealth Pro II in 0.4.0"
+  (31 October), for the Atlas Air.
+- **Revisit if** a tester reports a shape that does not play as drawn.
+
+## 2026-11-05 — The mix's settings live on its card
+
+- **Options:** keep the keyboard shortcuts and the overlay's switch on the
+  Controls page, under one heading, with Home's mix card linking there; or a
+  settings button on the mix card itself, opening a flyout with both.
+- **Chosen:** the settings button and its flyout, the owner's call. The
+  Controls page is left to the headset's own buttons and dials.
+- **Why:** both settings are about the mix, and people look for them on the
+  mix, not on a page about the headset's buttons; the card already linked
+  away to them. A flyout keeps Home for changing things, with the setup one
+  press away beside what it sets up.
+- **Revisit if:** the mix gains enough settings that a flyout gets long.
+
+## 2026-11-05 — The mix shows on screen as the wheel or the keys move it
+
+- **Options:** no overlay; an overlay by the notification area, where the
+  mini panel opens; an overlay at the foot of the screen; off or on by
+  default.
+- **Chosen:** one slim row, a game pad icon, the track and a chat bubble,
+  no bigger than the system's own volume flyout (the owner's call), at the foot of the screen,
+  centred and raised clear of where Windows 11 draws that flyout, for a
+  second and a half after the last move. Only for the chat wheel and the keys, and never while a Neap
+  window is in front, where the dial already shows it. Never over an
+  exclusive full-screen game or a presentation; over a game in a borderless
+  window it shows without taking the keyboard or a click. On by default,
+  with a switch on the Controls page. Windows only for now.
+- **Why:** a mix moved mid-game gave nothing to see. The owner asked that it
+  never get in the way of the system's volume flyout or of a full-screen
+  game: a window put over an exclusive full-screen game can knock the game
+  out of full screen, so there it stays away.
+- **Revisit if:** people want it over exclusive full-screen games, on
+  another screen than the main one, or on Linux.
+
+## 2026-10-31 — A release's changelog is a short summary by theme
+
+- **Options:** keep every line under the version, with Highlights first, as
+  0.3.0 did; a short summary by theme only.
+- **Chosen:** the short summary, the owner's call. Lines still go under
+  Unreleased as changes are made, and are bundled at the release.
+- **Why:** the release page and the app's notes are read by people deciding
+  whether to update; three hundred lines hid what mattered. The commit
+  history keeps every change in detail.
+- **Revisit if:** testers or users need the detail to tell whether a
+  particular bug is fixed.
+
+## 2026-10-31 — The Linux AppImage updates itself
+
+- **Options:** keep opening the release page; a delta update tool for
+  AppImages (AppImageUpdate); download the whole new AppImage and rename it
+  over the running one, as Windows unzips over its folder.
+- **Chosen:** the whole AppImage, renamed over the old one under the same
+  name, after its SHA-256 matches the one published in the same release.
+  Only a copy run from its AppImage does this; any other Linux copy still
+  opens the release page.
+- **Why:** an AppImage is one file, so a rename puts it in place whole or not
+  at all, and the running copy keeps reading the image it started from, so
+  the crash that ruled updates out on 7 October does not arise. The delta
+  tool would need another program fetched and run, and a file more on every
+  release, to save part of one download. The same path keeps the sign-in
+  entry working. Proven against the real 0.3.0 release in a Linux virtual
+  machine (read, hash, swap, and the new file runs); a release-to-release
+  update in the app is proven only once two releases have it.
+- **Revisit if:** an update leaves a copy that does not start, or a desktop
+  shows the old version's name for the file and people are confused by it.
+
+## 2026-10-31 — Parametric is on for the Stealth Pro II in 0.4.0
+
+- **Options:** keep it held back until its headset checks are done; turn it
+  on now, with the checks still to pass before the tag.
+- **Chosen:** on now, the owner's call. `FirmwareEdit.ParametricReleased` is
+  on, so the Stealth Pro II's Equaliser page offers it; a headset without
+  live bands does not. The Atlas Air gets it in a test build only, after its
+  firmware was read to have the same controls, until a tester has heard it.
+- **Why:** SP2Tools proved the live bands audible on the owner's headset,
+  wired and through the dock, and Neap read and wrote the stored record
+  there. What is left is checks of Neap's own flows on the headset.
+- **Revisit if** a headset check fails: turn it off again before the tag.
+
+## 2026-10-31 — The Atlas Air ships with every function
+
+- **Options:** ship only what its testers confirmed, as the rule of
+  8 October says, which hides both equalisers, auto shut-off, mute and
+  custom presets, and everything on Linux; ask the testers for one more
+  round first; or ship every function Neap has for it.
+- **Chosen:** every function, the owner's call. Neap knows the Atlas Air in
+  every build; `HeadsetModels.AtlasAirReleased` is gone.
+- **Why:** both connection fixes are confirmed, on Windows (17 minutes) and
+  Linux (10 minutes, and every start with the PC in a day's USB trace). The
+  functions not yet confirmed by a tester are seen in recordings to take
+  their values, and use the Stealth Pro II's encoding. Hiding the equaliser
+  would take away what people use the app for.
+- **This sets aside, for the Atlas Air only,** the decision of 8 October that
+  a release carries only what a tester confirmed.
+- **Revisit if** a tester reports a function doing nothing or the wrong
+  thing: hide it in Core until it is fixed.
+
+## 2026-10-31 — The routing warning sets Windows' defaults when pressed
+
+- **Options:** keep opening Windows' Sound settings and leave the change to
+  the person; open the old Sound panel, where the device for calls can be
+  chosen; or make the change from the warning.
+- **Chosen:** on Windows, the warning's button, "Choose for me", makes
+  each device it names the default for what it names it for: sound, the
+  microphone, or calls. If Windows refuses one, Neap logs it and opens
+  Sound settings as before. Linux keeps opening its sound settings.
+- **Why:** seen on the headset on 31 October: with the USB-C cable in,
+  the warning said to choose the cable for calls, but Windows 11's Settings
+  app has no way to choose the device for calls, so the warning could not be
+  acted on from where it sent the person. Neap already set the default
+  device through the same Windows interface for the audio format. The
+  earlier stance, that changing the default is too unreliable to do on
+  anyone's behalf, came with the move from the first app and had no case
+  behind it; the button acts only when pressed, and falls back if refused.
+
+## 2026-10-30 — The app's folder is no longer moved from the name before Neap
+
+- **Options:** call the move from the earlier folder at startup again, or
+  remove it.
+- **Chosen:** removed. Neap keeps its settings, log and volume journal only
+  in its own folder.
+- **Why:** nothing has called the move since the app was rebuilt in
+  Avalonia, and every public release, from 0.1.0 on, was named Neap and
+  kept its folder under that name, so no one installing a release has a
+  folder under the earlier name to move.
+
+## 2026-10-30 — The headset's output is found among every output, not only the default
+
+- **Options:** keep using only Windows' default output, and say so when it
+  is not the headset; or look further, safely.
+- **Chosen:** the default output if it is the headset's; otherwise the
+  default output for calls, if that is; otherwise the headset's output when
+  there is only one. With two headset outputs and neither a default, none is
+  used, as the mix cannot tell which is in use. The log says which way it was
+  found, or why not, whenever that changes. The same rule serves Linux,
+  which has no default for calls.
+- **Why:** the owner's PC had its speakers as the default and the headset
+  as the default for calls, where Discord plays, so the chat apps list was
+  empty and the mix off, with nothing saying why. Only the default was used
+  so that two transmitters plugged in at once could not leave the mix on the
+  one not listened to; the new rule keeps that guard.
+
+## 2026-10-30 — Both built-in measurements are plain choices, and Auto-EQ needs both curves shown
+
+- **Chosen:** the Measured list offers the Stealth Pro II with noise
+  cancellation off and with it on as two rows, off by default, and no longer
+  follows the headset's setting. Auto-EQ is on only while a measurement and a
+  target are both shown, with a tip saying so while it is off. Pre-gain's
+  row says what it is, the level the headset applies before its equaliser,
+  in place of its hearing caution, and the boost warning names no figure.
+- **Why:** the owner, testing on the headset: a list the person chooses
+  from needs no rule behind it, Auto-EQ fitting to a hidden curve was
+  unexpected, and the warning's figure and the caution's mark read as more
+  alarming than they are. This replaces the parts of 29 October's entries
+  that say otherwise.
+
+## 2026-10-29 — Curves are chosen from lists, Auto-EQ uses the chosen ones, and filters import as a preset
+
+- **Chosen:** the Curves menu lists the built-in measurement and target by
+  their real names (the Stealth Pro II on a B&K 5128, with noise cancellation
+  on or off; 5128 DF + Tilt) beside every file loaded, with one chosen in
+  each and Show kept apart from the choice. Auto-EQ uses the chosen curves
+  whether or not they are shown, and shows both after it fits, so it is
+  never offered greyed out; a headset with no measurement has no Auto-EQ.
+  Importing Equalizer APO or AutoEq filters is "Import preset" in the
+  preset menu.
+- **Why:** the owner, on a test build: the built-in target was not named, a
+  target loaded replaced the last one, a greyed-out Auto-EQ did not say
+  why, and imported filters are a preset of bands, not a curve.
+
+## 2026-10-29 — Parametric draws the headset's measurement and a target, and Auto-EQ fits one to the other
+
+- **Options:** the bands' curve alone; a measurement and a target drawn
+  behind it, from files only; or the same with a built-in pair, and Auto-EQ
+  to fit bands to the gap.
+- **Chosen:** the Parametric curve runs the full width, with the band's
+  dials beside the list of bands. Behind it, Neap draws the Stealth Pro II's
+  measured response (noise cancellation off, or on when it is on), that
+  response with the bands added, and a target: the B&K 5128 diffuse field
+  with a tilt. Each can be hidden, and either can be replaced by a file of
+  frequency and level lines. Auto-EQ fits up to ten bands to the gap, with
+  no boost above 6 dB and nothing fitted above 10 kHz, as one step that
+  Undo takes back.
+- **Why:** the owner asked to see how changes line up against the headset's
+  own sound and to work towards a target. A target only means something
+  against a measurement from the same head, so the built-in target is made
+  for the 5128 that measured the headset; Harman's curve is for another
+  head. The built-in data is plain numbers with no site's name in Neap;
+  other curves, such as a review site's, can be loaded by hand. Boosts stop
+  at 6 dB so a fit leaves the headset room before it squashes the sound,
+  and above 10 kHz a measurement depends too much on how the ear cup sits
+  to fit to.
+
+## 2026-10-29 — Another app's ten-band change ends the Parametric mode
+
+- **Options:** keep following another app's gains into the parametric shape;
+  ignore them and put the shape back; or go back to the ten-band equaliser
+  with that app's gains and keep the shape.
+- **Chosen:** when the phone app, Swarm II or anything else changes the ten
+  bands' gains while Parametric is in use, Neap goes back to the ten-band
+  equaliser with those gains on the stock bands, keeps the parametric shape,
+  and says so on the Equaliser page with a way back to Parametric. A change
+  made while Neap was closed is seen when the headset next connects.
+- **Why:** on the owner's headset, choosing a phone preset that cuts the
+  treble came out as a treble boost: its gains, meant for fixed frequencies,
+  landed on parametric bands at other frequencies. A gain means nothing away
+  from its own frequency. One equaliser active at a time, the newest choice
+  winning, is the rule that holds whether or not Neap is running.
+- **Changes:** "follows a phone's gains" (27 October). The shape is no longer
+  changed by another app.
+- **Revisit if:** the headset's Mode button turns out to step presets in a way
+  people use with Parametric on, which this rule would also end.
+
+## 2026-10-28 — Parametric is turned on from the Equaliser page, through the dock or the cable
+
+- **Options:** keep turning it on from the Firmware page over the cable;
+  have Neap switch to the cable for that moment when both are connected; or
+  turn it on from the Equaliser page on whichever connection is in use.
+- **Chosen:** choosing Parametric on the Equaliser page asks once, then
+  clears the gain correction, through the dock or the cable; declining goes
+  back to the ten bands. Turn off, in the Parametric editor, puts the stock
+  correction and bands back. The switch is refused when the headset's battery
+  is under 10% and it is not charging. The Firmware page keeps only the
+  firmware edits (the Mode button's transparency step and the light), which
+  write the firmware and need its warnings.
+- **Why:** the owner asked for the most convenient way. A test build read and
+  wrote the record through the dock on the owner's headset (headset tracker,
+  28 October), so the cable is not needed. The write changes a stored setting,
+  not the firmware, and the same record is written on every band change.
+  Power lost mid-write is the one case not traced, so a low battery is not
+  risked.
+- **Changes:** "Parametric is enabled from the Firmware page" (27 October):
+  the Settings switch and the Firmware page are no longer the way in.
+- **Revisit if:** a write through the dock is ever seen to land wrong, or a
+  headset is found that does not pass the record's reply back.
+
+## 2026-10-28 — Parametric shapes are saved as Neap's presets, and a profile holds the shape itself
+
+- **Options:** named parametric presets on the Equaliser page with profiles
+  that remember them; profiles only, each holding the shape on screen; or
+  named presets only, with profiles holding the ten-band preset as before.
+- **Chosen:** both. Parametric presets are saved in Neap's settings, with no
+  limit, and chosen, saved over, renamed and deleted from a bar above the
+  editor. A profile remembers whether the game equaliser was in Parametric
+  and, if so, the ten bands themselves; switching to it puts them back and
+  names the preset they match.
+- **Why:** the owner's call. The headset keeps gains only, so the presets
+  have to be Neap's. Holding the shape by value keeps a profile working after
+  its preset is renamed or deleted, and a profile saved while the shape was
+  unsaved still brings it back.
+- **Revisit if:** profiles need to follow later edits to a preset rather than
+  keep the shape they were saved with.
+
+## 2026-10-27 — One level control: the loudness boost, extended below stock
+
+- **Options:** a separate Level control on the equaliser page; the existing
+  loudness boost extended below stock, with the equaliser advising.
+- **Chosen:** the loudness boost goes from 12 dB below stock to 18 dB above,
+  in 3 dB steps. The equaliser page shows a notice and a "Lower level by"
+  button only when its biggest boost at the current level would reach the
+  headset's compressor (-10 dB); nothing changes the level on its own.
+- **Why:** the boost and a separate Level would both set the headset's one
+  input level and fight over it. A person who raised the level for a quiet
+  headset may want the squash, so the equaliser advises and never decides.
+  Lowering from stock is the safe direction (SP2Tools); the reach of the
+  compressor is SP2Tools' arithmetic and has not been listened to.
+- **Revisit if:** listening shows the notice fires when nothing is squashed,
+  or the name "Loudness boost" misleads on a negative value.
+
+## 2026-10-27 — Parametric is enabled from the Firmware page, and only the Stealth Pro II has it
+
+- **Options:** ship parametric at once with the headset's stock gain correction
+  left on (about 2 dB of error at the edges of a boost, faint dips where a band
+  has moved) and offer the fix later; or make clearing that correction part of
+  turning parametric on. For other headsets: keep the fitted mode, or take it away.
+- **Chosen:** the correction is cleared as part of enabling parametric. The
+  Equaliser page shows Parametric switched off, with a way to Settings, where
+  the "Firmware edits" switch is highlighted; turning it on shows the Firmware
+  page, where the user turns parametric on, and the page says that Swarm II's
+  own presets then play louder in the mids (up to about 5 dB for several
+  boosts together). The Settings switch stays. The Firmware page ships in
+  0.3.0 cut down to that one item and its Restore; flash edits stay held back.
+  The fitted Parametric mode is taken away from every other headset.
+- **Why:** the owner's call: a parametric equaliser that is slightly wrong
+  until a later step would be confusing, and the fitted mode is not truly
+  parametric.
+- **Changes:** "Firmware edits wait for a later release" (22 October), for the
+  settings-record write only: flash edits still wait. The Settings switch can
+  no longer be hidden for a Stealth Pro II.
+- **Revisit if:** clearing the correction proves hard to undo from the backup,
+  or the headset can be made exact without writing to its settings record.
+
+## 2026-10-27 — The Stealth Pro II gets a true parametric equaliser, and follows a phone's gains
+
+- **Options:** keep the fitted Parametric mode beside a true one; replace it on
+  this headset; and, for the phone app's gain edits, put Neap's shape back,
+  or follow the phone's gains and show them.
+- **Chosen:** on the Stealth Pro II the true parametric equaliser (ten bands,
+  each with a type, frequency, width and gain, changed live) replaces the
+  fitted mode, and the user picks between it and the ten-band equaliser.
+  The shape stays on the headset when Neap closes, so it plays over Bluetooth
+  too; only choosing the ten-band equaliser puts the stock frequencies,
+  widths and types back. When another app, such as the phone app, changes the
+  gains, Neap keeps its frequencies, widths and types, takes the new gains
+  into its saved shape and shows them.
+- **Why:** SP2Tools proved live frequency, width, type and gain changes on
+  the headset, wired and through the dock, and Bluetooth audio passes through
+  the game equaliser (owner). The phone app saves a preset by deleting it and
+  writing it again, so it edits the same ten bands (seen over the cable,
+  27 October). Neap cannot block it while closed, so one rule that holds
+  whether or not Neap is running is easier to trust than a block that works
+  only while it runs.
+- **Revisit if:** the phone app also writes the equaliser when it connects
+  (not yet checked), or the Mode button's preset step turns out to move the
+  bands, which Neap would then have to block.
+
+## 2026-10-26 — The band view draws a line through the gains, not the model's sum
+
+- **Options:** draw what the filter model says the ten bands play together;
+  draw it faintly behind a line through the gains; draw only the line
+  through the gains, as before.
+- **Chosen:** only the line through the gains, on the gains' own ±9 dB scale.
+- **Why:** what the bands play together is not known. The filter model
+  says neighbouring bands add up past the gains, but it rests on an
+  undocumented filter type (SP2Tools has since read the type codes from
+  the firmware: 4 is peaking, 6 and 7 are shelves), and SP2Tools reads an
+  active compressor after the equaliser (read from the code, not proven)
+  that squashes a loud tone by about 4, 7 and 10 dB at +6, +9 and +12 dB of
+  boost, so what plays also depends on how loud the sound is, and a boost
+  mostly raises compression, not level. The only measurement, on 28 September, was a desk
+  microphone held to an unsealed ear cup and is not trusted (FINDINGS.md).
+  The line through the gains shows what was set and claims nothing about
+  what is heard. The parametric view still draws from the model, as the
+  only way to choose ten gains for a curve.
+- **Revisit if:** a sealed, calibrated measurement shows what neighbouring
+  bands add up to.
 
 ## 2026-10-23 — "Keep high-resolution audio" is out of 0.3.0
 
@@ -57,6 +499,38 @@
   only, as the Atlas Air's testers have not yet confirmed what Neap does on
   it, and its latest fix has had no reply.
 - **Revisit when:** the testers confirm 0.2.1.8 or a later test build.
+
+## 2026-10-23 — The headset is called what its firmware calls it
+
+- **Options:** the name the headset keeps at `0x220`; the model's name;
+  the USB product string of the device Neap talks through, as given or with
+  words taken off.
+- **Chosen:** the USB product string, as given, and the model's name where
+  none is given. Through the white Xbox dock that is "Stealth Pro II Xbox";
+  on the cable alone it is "Stealth Pro II Xbox Headset".
+- **Why:** every headset reports "My Headset" at `0x220` until renamed, and
+  no way to rename it has been seen, so it named nothing. The product string
+  is the name Windows and a phone show. The owner chose to show it whole
+  rather than trim it to match across devices.
+- **Revisit if:** a way to rename the headset is found, or a tester's device
+  gives a name that reads badly.
+
+## 2026-10-22 — On Linux, Neap's access rule also keeps transmitters awake
+
+- **Options:** rely on Neap's one restart of a silent transmitter; have the
+  access rule stop the system suspending Turtle Beach's USB devices too.
+- **Chosen:** the rule sets `power/control` to `on` for them, and Neap
+  offers the new rule wherever an older one is installed. Before restarting a
+  silent transmitter, Neap asks it whether a headset is linked, and leaves
+  one that says no alone.
+- **Why:** SP2Tools read in the Atlas Air's firmware that its transmitter
+  drops every reply once its USB state is lost, with a suspend the likely
+  cause, and only a reset brings it back (F115). The reset switched the
+  tester's headset off as it came back, so a transmitter that never sleeps
+  is better than one that is reset. An older rule still gives access, so
+  nothing else would notice it.
+- **Revisit when:** a real Linux PC shows whether the rule keeps a
+  transmitter answering; the VM tried so far never suspended it.
 
 ## 2026-10-22 — Firmware edits wait for a later release
 
@@ -421,6 +895,8 @@
   live. Telling people costs nothing and cannot break an install.
 - **Revisit if:** Linux users ask for in-app updates; a delta update tool for
   AppImages (AppImageUpdate) is the likely route.
+- **SUPERSEDED (31 October 2026, the owner asked for in-app updates on
+  Linux):** the AppImage now updates itself; see the entry of that date.
 
 ## 2026-10-07 — Neap asks for headset access once, through the system's own prompt
 
@@ -618,6 +1094,11 @@
   for a web page. The two lists have to be kept the same.
 
 ## 2026-10-05 — Firmware is studied from Swarm II's files, never the headset
+
+Replaced on 16 October by "The firmware rules are lifted". Its reading that
+the images are signed and encrypted was wrong: they are compressed, carry a
+plain checksum, and the headset accepts a changed one (FINDINGS.md, *How
+Swarm II updates firmware*).
 
 - **Options:** read the firmware off the headset's chip; study the copies
   Swarm II already installs; leave firmware alone entirely.

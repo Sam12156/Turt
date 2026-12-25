@@ -27,6 +27,7 @@ namespace Neap.Core.Pretend;
 ///   value KEY               what the headset holds for a key
 ///   report KEY VALUE        the headset changes a value itself and says so
 ///   on | off                switch the headset on or off
+///   recover                 put the firmware back as a Swarm II recovery does, new code from an edit left in place
 ///   spare PERCENT|empty     put a spare battery in the Charging Dock's slot, or take it out
 ///   presets game|mic        the custom presets' names, by slot
 ///   volume output|input     Windows' volume and mute for the headset
@@ -42,6 +43,9 @@ namespace Neap.Core.Pretend;
 ///   page NAME               open a page from the menu, such as audio
 ///   mini                    open the mini panel, as a click on the icon by the clock does
 ///   press NAME              press the control or menu item a screen reader calls NAME, in any of the app's windows
+///   act VERB ID [VALUE]     act on the control with automation id ID as UI Automation would, from inside the app:
+///                           value NUMBER, text TEXT, or toggle, invoke, expand, collapse, select or focus, given
+///                           the name of an item inside it to act on that instead
 /// </code>
 /// <para>
 /// The pipe is open to the current user only.
@@ -104,6 +108,30 @@ public sealed class PretendControl : IDisposable
     /// inside the app instead.
     /// </remarks>
     public Func<string, bool>? Press { get; set; }
+
+    /// <summary>Gets or sets what acts on a control found by its automation id: a verb, the id, and the value or item name the verb takes, if any.</summary>
+    /// <remarks>
+    /// On a desktop of its own, each action UI Automation carries into the app
+    /// lands two seconds late, while the same action made inside the app lands
+    /// at once. A script there acts through this, on the same automation
+    /// provider a screen reader uses, and reads the result back as usual. It
+    /// throws <see cref="ArgumentException"/> for a control or verb it cannot act on.
+    /// </remarks>
+    public Action<string, string, string?>? Act { get; set; }
+
+    /// <summary>Gets or sets what gives the colours of the text at a point on the screen, in physical pixels: the text's own colour and what is behind it, each as drawn over what lies beneath, or null when no text is there.</summary>
+    /// <remarks>
+    /// A picture of small text never shows its true colour: its strokes are
+    /// thinner than a pixel and their edges are blended, so the darkest pixel
+    /// reads lighter than the text is. This says what the text is drawn in.
+    /// </remarks>
+    public Func<int, int, JsonNode?>? Colours { get; set; }
+
+    /// <summary>Gets or sets what saves a picture of the list open over a window to a file, saying whether one is open.</summary>
+    public Func<string, bool>? Picture { get; set; }
+
+    /// <summary>Gets or sets what scrolls the page open to its top, or down by most of a window, saying whether it moved.</summary>
+    public Func<bool, bool>? Scroll { get; set; }
 
     /// <summary>Starts answering on the pipe, one script at a time.</summary>
     public void Start() => _serving ??= Task.Run(Serve);
@@ -178,7 +206,10 @@ public sealed class PretendControl : IDisposable
                 ("reads", 1) => new JsonObject(_headset.Reads.Select(r => KeyValuePair.Create(r.Key, (JsonNode?)r.Value))),
                 ("clear", 1) => Done(_headset.ClearRecord),
                 ("value", 2) => _headset.Value(Key(words[1])),
+                ("bands", 1) => new JsonArray(_headset.Bands
+                    .Select(b => (JsonNode)new JsonObject { ["type"] = b.Type.ToString(), ["hertz"] = b.Hertz, ["gain"] = b.Gain }).ToArray()),
                 ("report", 3) => Done(() => _headset.Report(Key(words[1]), words[2])),
+                ("recover", 1) => Done(_headset.Flash.Recover),
                 ("on", 1) => Done(() => _headset.On = true),
                 ("off", 1) => Done(() => _headset.On = false),
                 ("spare", 2) => Done(() => _headset.Spare(ChargeOf(words[1]))),
@@ -201,11 +232,29 @@ public sealed class PretendControl : IDisposable
                 ("mini", 1) => Done(OpenMini ?? throw new ArgumentException("there is no window to open the mini panel from")),
                 ("press", >= 2) => (Press ?? throw new ArgumentException("there is no window to press in"))(Rest(line))
                     ? "ok" : throw new ArgumentException($"nothing called '{Rest(line)}' to press"),
+                ("act", 3) => Done(() =>
+                {
+                    string[] target = words[2].Split(' ', 2, StringSplitOptions.TrimEntries);
+                    (Act ?? throw new ArgumentException("there is no window to act in"))(words[1], target[0], target.ElementAtOrDefault(1));
+                }),
+                ("scroll", 2) => (Scroll ?? throw new ArgumentException("there is no page to scroll"))(words[1] switch
+                {
+                    "top" => true,
+                    "down" => false,
+                    _ => throw new ArgumentException($"a page scrolls to its top or down, not '{words[1]}'"),
+                }) ? "moved" : "still",
+                ("picture", >= 2) => (Picture ?? throw new ArgumentException("there is no window to picture a list in"))(Rest(line))
+                    ? "ok" : throw new ArgumentException("no list is open to picture"),
+                ("colours", 3) => (Colours ?? throw new ArgumentException("there is no window to read colours in"))(
+                    PixelOf(words[1]), PixelOf(words[2])),
                 _ => throw new ArgumentException($"not a command: '{line}'"),
             };
             return new JsonObject { ["ok"] = true, ["result"] = result }.ToJsonString();
         }
-        catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException)
+        // A command the app could not carry out, such as a picture saved to a
+        // folder that refuses it, is that command's answer: the pipe goes on
+        // serving the next.
+        catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or IOException or UnauthorizedAccessException)
         {
             return new JsonObject { ["ok"] = false, ["error"] = ex.Message }.ToJsonString();
         }
@@ -245,6 +294,10 @@ public sealed class PretendControl : IDisposable
         text == "empty" ? null
         : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int percent) ? percent
         : throw new ArgumentException($"a spare battery is a percentage or empty, not '{text}'");
+
+    private static int PixelOf(string text) =>
+        int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int pixel) ? pixel
+        : throw new ArgumentException($"a point on the screen is two whole numbers, not '{text}'");
 
     private static Bank BankOf(string text) => text switch
     {

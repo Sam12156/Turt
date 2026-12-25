@@ -55,8 +55,17 @@ stopping.
 Show the app in Light or Dark, whatever Windows is set to. Left out, it
 follows Windows.
 
+.PARAMETER Only
+Run only these sections, by the names the walk prints, separated by commas
+and with their spaces left out: Pages, Settings, Equaliser, Windows,
+ChatWheel, Home, NoiseControl, Profiles, Headset. Connecting and Everything
+sent always run. All by default.
+
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File tools\pretend.ps1
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File tools\pretend.ps1 -Only Equaliser,ChatWheel
 #>
 param(
     [string]$Exe = (Join-Path $PSScriptRoot '..\src\Neap.Desktop\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish\Neap.Desktop.exe'),
@@ -64,7 +73,8 @@ param(
     [switch]$KeepOpen,
     [switch]$Unattended,
     [ValidateSet('', 'Light', 'Dark')]
-    [string]$Theme = ''
+    [string]$Theme = '',
+    [string]$Only = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -93,6 +103,13 @@ $script:passes = 0
 
 # A section's heading, with how long the one before it took.
 $script:sectionClock = $null
+$sections = 'Pages', 'Settings', 'Equaliser', 'Windows', 'ChatWheel', 'Home', 'NoiseControl', 'Profiles', 'Headset'
+$chosen = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$unknown = @($chosen | Where-Object { $_ -notin $sections })
+if ($unknown.Count) { throw "no section named $($unknown -join ', '); the sections are $($sections -join ', ')" }
+
+function Wanted([string]$name) { $chosen.Count -eq 0 -or $chosen -contains ($name -replace ' ', '') }
+
 function Section([string]$name) {
     if ($script:sectionClock) { Write-Host ("  time  {0:0.0}s" -f $script:sectionClock.Elapsed.TotalSeconds) }
     $script:sectionClock = [Diagnostics.Stopwatch]::StartNew()
@@ -176,6 +193,22 @@ function Everywhere([string]$property, $value) {
     return $hits
 }
 
+# Every element of the window with an automation id, by id: one search in
+# place of one for each id wanted.
+function IdIndex {
+    $request = New-Object System.Windows.Automation.CacheRequest
+    $request.Add($A::AutomationIdProperty)
+    $active = $request.Activate()
+    try { $all = @($script:window.FindAll($Scopes::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) }
+    finally { $active.Dispose() }
+    $index = @{}
+    foreach ($element in $all) {
+        $id = $element.Cached.AutomationId
+        if ($id -and -not $index.ContainsKey($id)) { $index[$id] = $element }
+    }
+    $index
+}
+
 # The first control of a type with this name; its label often shares the name.
 function Control([string]$name, $type) {
     Everywhere 'NameProperty' $name | Where-Object { $_.Current.ControlType -eq $type } |
@@ -183,6 +216,45 @@ function Control([string]$name, $type) {
 }
 
 function Pattern($element, $pattern) { $element.GetCurrentPattern($pattern::Pattern) }
+
+# Works a control: toggle, invoke, expand, collapse, select, focus, value (a
+# number) or text. On a desktop of its own each action UI Automation carries
+# into the app lands two seconds late, so there the app acts on the control
+# from inside, through the same automation provider, found by its automation
+# id or, for one with none, by its name inside the nearest control with one.
+# With a value, select picks the item of that name inside the control.
+function Act($element, [string]$verb, $value = $null) {
+    if ($env:NEAP_QUIET_DESKTOP) {
+        $id = $element.Current.AutomationId
+        if ($id) {
+            Ask ("act $verb $id" + $(if ($null -ne $value) { " $value" } else { '' })) | Out-Null
+            return
+        }
+        if ($verb -notin 'value', 'text') {
+            $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+            $owner = $walker.GetParent($element)
+            while ($null -ne $owner -and -not $owner.Current.AutomationId) { $owner = $walker.GetParent($owner) }
+            if ($null -ne $owner) {
+                Ask "act $verb $($owner.Current.AutomationId) $($element.Current.Name)" | Out-Null
+                return
+            }
+        }
+    }
+    switch ($verb) {
+        'toggle' { (Pattern $element ([System.Windows.Automation.TogglePattern])).Toggle() }
+        'invoke' { (Pattern $element ([System.Windows.Automation.InvokePattern])).Invoke() }
+        'expand' { (Pattern $element ([System.Windows.Automation.ExpandCollapsePattern])).Expand() }
+        'collapse' { (Pattern $element ([System.Windows.Automation.ExpandCollapsePattern])).Collapse() }
+        'focus' { $element.SetFocus() }
+        'value' { (Pattern $element ([System.Windows.Automation.RangeValuePattern])).SetValue([double]$value) }
+        'text' { (Pattern $element ([System.Windows.Automation.ValuePattern])).SetValue([string]$value) }
+        'select' {
+            $item = if ($null -ne $value) { Item $element $value } else { $element }
+            (Pattern $item ([System.Windows.Automation.SelectionItemPattern])).Select()
+        }
+        default { throw "not something to do to a control: $verb" }
+    }
+}
 
 # The groups the app reads all the time while it is connected: the state it
 # checks every beat, the groups it watches, and the transmitter slots it
@@ -197,15 +269,20 @@ function Busy {
     $count
 }
 
-# Opens a page and waits for the app to stop asking the headset things. A
-# page with an equaliser reads the preset slots on arrival, an empty one
-# taking a second, and a write made meanwhile waits behind them. Only what
-# the page asks counts: the app's background reading goes on all the time.
+# Opens a page and waits for the app to stop asking the headset things. A page
+# already open is left as it is. A page with an equaliser reads the preset
+# slots on arrival, an empty one taking a second, and a write made meanwhile
+# waits behind them. Only what the page asks counts: the app's background
+# reading goes on all the time.
 function Page([string]$name) {
     $script:step = "the $name page"
     $items = FindAll $script:window 'NameProperty' $name |
         Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem }
-    (Pattern $items[0] ([System.Windows.Automation.SelectionItemPattern])).Select()
+    $item = Pattern $items[0] ([System.Windows.Automation.SelectionItemPattern])
+    if ($item.Current.IsSelected) { return }
+    # The app's own way to a page; a selection made through UI Automation
+    # lands two seconds late on a desktop of its own.
+    if ($env:NEAP_QUIET_DESKTOP) { Ask "page $($name.ToLowerInvariant())" | Out-Null } else { $item.Select() }
     Until { @(FindAll $script:window 'NameProperty' $name | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Text }).Count -gt 0 } | Out-Null
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $count = Busy
@@ -224,7 +301,7 @@ function Bank([string]$name) {
     $script:step = "the $name equaliser"
     $tab = Control $name ([System.Windows.Automation.ControlType]::RadioButton)
     if ($null -eq $tab) { Fail "the Equaliser page has a $name tab"; return }
-    (Pattern $tab ([System.Windows.Automation.SelectionItemPattern])).Select()
+    Act $tab select
     Start-Sleep -Milliseconds 500
 }
 
@@ -280,33 +357,33 @@ function Item($element, [string]$label) {
 # for them rather than look once.
 function Options($element) {
     $expand = Pattern $element ([System.Windows.Automation.ExpandCollapsePattern])
-    $expand.Expand()
+    Act $element expand
     Until { @(Items $element).Count -gt 0 } | Out-Null
     $names = @(Items $element | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name })
-    $expand.Collapse()
+    Act $element collapse
     Start-Sleep -Milliseconds 200
     return $names
 }
 
 function Choose($element, [string]$label) {
     $expand = Pattern $element ([System.Windows.Automation.ExpandCollapsePattern])
-    $expand.Expand()
+    Act $element expand
     # A list opened just after it closed can miss the opening; it is opened
     # once more before the option is called missing.
     if (-not (Until { $null -ne (Item $element $label) })) {
-        $expand.Collapse()
+        Act $element collapse
         Start-Sleep -Milliseconds 300
-        $expand.Expand()
+        Act $element expand
     }
-    if (-not (Until { $null -ne (Item $element $label) })) { $expand.Collapse(); throw "no option '$label' in $($element.Current.Name)" }
+    if (-not (Until { $null -ne (Item $element $label) })) { Act $element collapse; throw "no option '$label' in $($element.Current.Name)" }
     $item = Item $element $label
-    try { (Pattern $item ([System.Windows.Automation.SelectionItemPattern])).Select() }
+    try { Act $element select $item.Current.Name }
     catch [System.Windows.Automation.ElementNotEnabledException] {
         # The format list disables itself while the change is applied, and
         # the call reports that even though the selection was made.
     }
     Start-Sleep -Milliseconds 200
-    if ($expand.Current.ExpandCollapseState -ne 'Collapsed') { $expand.Collapse() }
+    if ($expand.Current.ExpandCollapseState -ne 'Collapsed') { Act $element collapse }
 }
 
 function Shown($element) {
@@ -326,13 +403,13 @@ function Shown($element) {
 
 function Operate($element, $value) {
     switch (Kind $element) {
-        'slider' { (Pattern $element ([System.Windows.Automation.RangeValuePattern])).SetValue([double]$value) }
+        'slider' { Act $element value $value }
         'choice' { Choose $element $value }
         'segments' {
             $item = Segments $element | Where-Object { $_.Current.Name -eq $value } | Select-Object -First 1
-            (Pattern $item ([System.Windows.Automation.SelectionItemPattern])).Select()
+            Act $item select
         }
-        default { (Pattern $element ([System.Windows.Automation.TogglePattern])).Toggle() }
+        default { Act $element toggle }
     }
 }
 
@@ -401,9 +478,9 @@ function Collect {
 
 # -- the checks ----------------------------------------------------------------
 
-# Moves one setting's control, checks what was sent, then has the headset
-# change the setting and checks the control follows.
-function Exercise($element, $setting) {
+# Moves one setting's control and checks what was sent. Returns what Follow
+# needs, or nothing when the control is not enabled.
+function MoveControl($element, $setting) {
     $name = $setting.name
     $script:step = $name
     $kind = Kind $element
@@ -414,6 +491,7 @@ function Exercise($element, $setting) {
     $want = Another $setting $shown $kind
     $wire = Wire $setting $want $kind
     Operate $element $want
+    $since = [Diagnostics.Stopwatch]::StartNew()
 
     Until { @(Writes | Where-Object { $_.key -eq $setting.key }).Count -gt 0 } | Out-Null
     Start-Sleep -Milliseconds 300
@@ -423,16 +501,33 @@ function Exercise($element, $setting) {
     Check (@($sent | Where-Object { $_.key -ne $setting.key }).Count -eq 0) "$name writes nothing else"
     Check ((Ask "value $($setting.key)") -eq $wire) "the headset holds $name=$wire"
     Collect
+    @{ Element = $element; Setting = $setting; Kind = $kind; Shown = $shown; Want = $want; Since = $since }
+}
 
-    # The value the person just set is theirs for a moment; let it pass.
-    Start-Sleep -Milliseconds 1800
-    $back = if ($kind -in 'choice', 'segments') { $shown } else { Another $setting $want $kind }
-    $backWire = Wire $setting $back $kind
+# Has the headset change a moved setting and checks the control follows.
+function Follow($moved) {
+    $setting = $moved.Setting
+    $name = $setting.name
+    $script:step = $name
+    $back = if ($moved.Kind -in 'choice', 'segments') { $moved.Shown } else { Another $setting $moved.Want $moved.Kind }
+    $backWire = Wire $setting $back $moved.Kind
     try { Ask "report $($setting.key) $backWire" | Out-Null }
     catch { Write-Host "  note  $name is set only from the app: $($_.Exception.Message)"; return }
-    Check (Until { [string](Shown $element) -eq [string]$back }) "$name follows the headset to $backWire"
+    Check (Until { [string](Shown $moved.Element) -eq [string]$back }) "$name follows the headset to $backWire"
     Check (@(Writes).Count -eq 0) "following the headset, $name sends nothing back"
     Collect
+}
+
+# Moves every control given, then has the headset change each one back. The
+# value the person just set is theirs for 1.8 seconds, so each control waits
+# out only what is left of that, which is nothing for all but the last few.
+function Exercise([object[]]$pairs) {
+    $moved = @(foreach ($pair in $pairs) { MoveControl $pair[0] $pair[1] })
+    foreach ($one in $moved) {
+        $left = 1800 - $one.Since.ElapsedMilliseconds
+        if ($left -gt 0) { Start-Sleep -Milliseconds $left }
+        Follow $one
+    }
 }
 
 # Opens every expander on the page, so the settings folded inside one can
@@ -443,7 +538,7 @@ function ExpandAll {
         if ($element.Current.ControlType -eq [System.Windows.Automation.ControlType]::ComboBox) { continue }
         $expand = $null
         if ($element.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$expand) -and
-            $expand.Current.ExpandCollapseState -eq 'Collapsed') { $expand.Expand() }
+            $expand.Current.ExpandCollapseState -eq 'Collapsed') { Act $element expand }
     }
     Start-Sleep -Milliseconds 400
 }
@@ -451,15 +546,15 @@ function ExpandAll {
 function Settings([string]$page) {
     Page $page
     ExpandAll
-    $found = 0
-    foreach ($setting in $script:registry | Where-Object { $_.writable -and $_.kind -ne 'Text' }) {
-        $element = Find $script:window 'AutomationIdProperty' $setting.name
-        if ($null -eq $element) { continue }
-        $found++
-        $script:covered[$setting.name] = $true
-        Exercise $element $setting
-    }
-    Check ($found -gt 0) "$page shows setting controls"
+    $index = IdIndex
+    $pairs = @(foreach ($setting in $script:registry | Where-Object { $_.writable -and $_.kind -ne 'Text' }) {
+            $element = $index[$setting.name]
+            if ($null -eq $element) { continue }
+            $script:covered[$setting.name] = $true
+            , @($element, $setting)
+        })
+    Check ($pairs.Count -gt 0) "$page shows setting controls"
+    Exercise $pairs
 }
 
 # Each band is a text field named for its frequency, in decibels. What is
@@ -473,9 +568,9 @@ function Band([string]$page, [string]$label, [string]$key) {
     if ($null -eq $away) { Fail "the $page equaliser has a button to leave the band for"; return }
 
     Ask 'clear' | Out-Null
-    $band.SetFocus()
-    (Pattern $band ([System.Windows.Automation.ValuePattern])).SetValue('3')
-    $away.SetFocus()
+    Act $band focus
+    Act $band text '3'
+    Act $away focus
     Check (Until { @(Writes | Where-Object { $_.key -eq $key -and $_.value -eq '30' }).Count -gt 0 }) "$page $label band sends $key=30"
     Collect
 }
@@ -488,7 +583,7 @@ function Preset([string]$page, [string]$name, [string]$key, [string]$id) {
     $button = & $find
 
     Ask 'clear' | Out-Null
-    (Pattern $button ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act $button invoke
     Check (Until { @(Writes | Where-Object { $_.key -eq $key -and $_.value -eq $id }).Count -gt 0 }) "$page preset $name sends $key=$id"
     Check (Until { (& $find).Current.ItemStatus -eq 'Selected' }) "$page marks the preset $name as selected"
     Collect
@@ -502,15 +597,16 @@ function Drawer([string]$page, [string]$switch, [string[]]$options) {
     Page $page
     $script:step = "the options under $switch"
     Ask "report $switch 1" | Out-Null
-    foreach ($name in $options) {
-        $setting = $script:registry | Where-Object { $_.name -eq $name }
-        if (-not (Until { $null -ne ($script:found = Find $script:window 'AutomationIdProperty' $name) })) {
-            Fail "$page shows $name while $switch is on"
-            continue
-        }
-        $script:covered[$name] = $true
-        Exercise $script:found $setting
-    }
+    $pairs = @(foreach ($name in $options) {
+            $setting = $script:registry | Where-Object { $_.name -eq $name }
+            if (-not (Until { $null -ne ($script:found = Find $script:window 'AutomationIdProperty' $name) })) {
+                Fail "$page shows $name while $switch is on"
+                continue
+            }
+            $script:covered[$name] = $true
+            , @($script:found, $setting)
+        })
+    Exercise $pairs
     Ask "report $switch 0" | Out-Null
     Check (Until { $null -eq (Find $script:window 'AutomationIdProperty' $options[0]) }) "$page hides the options under $switch while it is off"
     Collect
@@ -525,16 +621,16 @@ function PresetTools {
     Ask 'clear' | Out-Null
     $new = { Control 'Start a new preset' ([System.Windows.Automation.ControlType]::Button) }
     if (-not (Until { $null -ne (& $new) })) { Fail 'the preset list offers a new preset'; return }
-    (Pattern (& $new) ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act (& $new) invoke
     Check (Until { (Find $script:window 'AutomationIdProperty' 'PresetName').Current.Name -eq 'New preset' }) 'New preset starts a preset from flat'
     Collect
 
     $delete = { Control 'Delete Night Raid' ([System.Windows.Automation.ControlType]::Button) }
     if (-not (Until { $null -ne (& $delete) })) { Fail 'the preset list offers to delete Night Raid'; return }
-    (Pattern (& $delete) ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act (& $delete) invoke
     Check (Until { $null -ne (Control 'Keep Night Raid' ([System.Windows.Automation.ControlType]::Button)) }) 'deleting Night Raid asks first'
     Check (@(Writes | Where-Object { $_.key -eq '0x1610' }).Count -eq 0) 'asking deletes nothing'
-    (Pattern (& $delete) ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act (& $delete) invoke
     Check (Until { @(Writes | Where-Object { $_.key -eq '0x1610' }).Count -gt 0 }) 'confirming deletes Night Raid on the headset'
     # Deleting reads the bank back, a second for each empty slot.
     Check (Until { $null -eq (Control 'Night Raid' ([System.Windows.Automation.ControlType]::Button)) } 10) 'Night Raid leaves the list'
@@ -548,12 +644,12 @@ function HomeExtras {
     $script:step = 'Superhuman Hearing on Home'
     $tile = Find $script:window 'AutomationIdProperty' 'superhuman_hearing'
     if ($null -eq $tile) { Fail 'Home has a Superhuman Hearing tile' }
-    else { Exercise $tile ($script:registry | Where-Object { $_.name -eq 'superhuman_hearing' }) }
+    else { Exercise @(, @($tile, ($script:registry | Where-Object { $_.name -eq 'superhuman_hearing' }))) }
 
     $script:step = 'Equaliser settings on Home'
     $open = { Control 'Equaliser settings' ([System.Windows.Automation.ControlType]::Button) }
     if ($null -eq (& $open)) { Fail 'the equaliser tile has an Equaliser settings link'; return }
-    (Pattern (& $open) ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act (& $open) invoke
     $equaliser = {
         FindAll $script:window 'NameProperty' 'Equaliser' |
             Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
@@ -568,12 +664,12 @@ function WindowsOwned {
     Page 'Audio'
     Ask 'clear' | Out-Null
     $volume = Control 'Master volume' ([System.Windows.Automation.ControlType]::Slider)
-    (Pattern $volume ([System.Windows.Automation.RangeValuePattern])).SetValue(30)
+    Act $volume value 30
     Check (Until { (Ask 'volume output').percent -eq 30 }) 'master volume sets Windows'' volume'
     $mute = Control 'Mute' ([System.Windows.Automation.ControlType]::Button)
-    (Pattern $mute ([System.Windows.Automation.TogglePattern])).Toggle()
+    Act $mute toggle
     Check (Until { (Ask 'volume output').muted }) 'mute mutes Windows'' output'
-    (Pattern $mute ([System.Windows.Automation.TogglePattern])).Toggle()
+    Act $mute toggle
     Check (Until { -not (Ask 'volume output').muted }) 'mute unmutes it again'
     Start-Sleep -Milliseconds 500
     Check (@(Writes).Count -eq 0) 'the Windows volume controls write nothing to the headset'
@@ -602,23 +698,25 @@ function Wheel {
     if ($null -eq $chooser) { Fail 'Home offers a choice of chat apps'; return }
     Check ($chooser.Current.Name -eq 'Chat comes from No app chosen yet') "with no chat app chosen, the field says so: $($chooser.Current.Name)"
     $top = $chooser.Current.BoundingRectangle.Top
-    (Pattern $chooser ([System.Windows.Automation.InvokePattern])).Invoke()
-    $box = { param($name) Everywhere 'ControlTypeProperty' ([System.Windows.Automation.ControlType]::CheckBox) | Where-Object { $_.Current.Name -like $name } | Select-Object -First 1 }
+    Act $chooser invoke
+    $box = { param($name) Everywhere 'ControlTypeProperty' ([System.Windows.Automation.ControlType]::ListItem) | Where-Object { $_.Current.Name -like $name } | Select-Object -First 1 }
+    # A row of the list that takes several: chosen if it is not, cleared if it is.
+    $flip = { param($row) $p = Pattern $row ([System.Windows.Automation.SelectionItemPattern]); if ($p.Current.IsSelected) { $p.RemoveFromSelection() } else { $p.AddToSelection() } }
     Until { $null -ne (& $box 'Pretend Chat*') } | Out-Null
     $chat = & $box 'Pretend Chat*'
     $music = & $box 'Pretend Music'
     if ($null -eq $chat -or $null -eq $music) { Fail 'the list offers the pretend apps'; return }
     Screenshot 'home-mix-choose'
-    (Pattern $chat ([System.Windows.Automation.TogglePattern])).Toggle()
+    & $flip $chat
     Check (Until { $null -ne (Ask 'mix') } 5) 'choosing a chat app starts the mix'
-    (Pattern $music ([System.Windows.Automation.TogglePattern])).Toggle()
+    & $flip $music
     Check (Until { $chooser.Current.Name -eq 'Chat comes from Pretend Chat and Pretend Music' }) "a second app joins the first: $($chooser.Current.Name)"
     Check ($chooser.Current.BoundingRectangle.Top -eq $top) 'choosing apps does not move the field'
     Screenshot 'home-mix-two'
-    (Pattern $chat ([System.Windows.Automation.TogglePattern])).Toggle()
-    (Pattern $music ([System.Windows.Automation.TogglePattern])).Toggle()
+    & $flip $chat
+    & $flip $music
     Check (Until { $null -eq (Ask 'mix') } 5) 'clearing the last chat app stops the mix'
-    (Pattern $chat ([System.Windows.Automation.TogglePattern])).Toggle()
+    & $flip $chat
     Check (Until { $null -ne (Ask 'mix') } 5) 'choosing it again starts the mix again'
     $start = Ask 'mix'
 
@@ -643,10 +741,10 @@ function MicTile {
     Check (Until { $tile.Current.IsEnabled -and $toggle.Current.ToggleState -eq 'On' }) 'with the arm down and Windows unmuted, the microphone tile is live'
 
     Ask 'clear' | Out-Null
-    $toggle.Toggle()
+    Act $tile toggle
     Check (Until { (Ask 'volume input').muted }) 'the microphone tile mutes the microphone in Windows'
     Check (Until { $toggle.Current.ToggleState -eq 'Off' }) 'the microphone tile shows it muted'
-    $toggle.Toggle()
+    Act $tile toggle
     Check (Until { -not (Ask 'volume input').muted }) 'the microphone tile unmutes it again'
     Check (@(Writes).Count -eq 0) 'the microphone tile writes nothing to the headset'
     Collect
@@ -664,20 +762,11 @@ function Quick {
     Page 'Home'
     MicTile
 
-    # The equaliser tile opens a list of presets in a flyout, which is a
-    # window of its own, so the preset is looked for in the popups too.
     $script:step = 'the preset list on Home'
     $tile = Find $script:window 'AutomationIdProperty' 'PresetPicker'
     if ($null -eq $tile) { Fail 'Home has an equaliser tile'; return }
     Ask 'clear' | Out-Null
-    (Pattern $tile ([System.Windows.Automation.InvokePattern])).Invoke()
-    $preset = {
-        Everywhere 'NameProperty' 'Signature Sound' |
-            Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem } | Select-Object -First 1
-    }
-    if (-not (Until { $null -ne (& $preset) })) { Fail 'the equaliser tile lists Signature Sound'; return }
-    $item = & $preset
-    (Pattern $item ([System.Windows.Automation.SelectionItemPattern])).Select()
+    Choose $tile 'Signature Sound'
     Check (Until { @(Writes | Where-Object { $_.key -eq '0x1210' -and $_.value -eq '1' }).Count -gt 0 }) 'the preset list on Home sends 0x1210=1'
     Collect
 }
@@ -717,11 +806,11 @@ function NoiseControl {
 
     Page 'Controls'
     $mode = Find $script:window 'AutomationIdProperty' 'mode_button_function'
-    NoiseStep { Operate $mode 'Noise cancellation: cancelling, transparency and off' } '1' $level 'choosing the Mode button cycle'
+    NoiseStep { Operate $mode 'Noise cancellation: off, transparency and cancelling' } '1' $level 'choosing the Mode button cycle'
     Check ($null -ne (Find $script:window 'NameProperty' 'Works while Neap is running. Otherwise the button turns noise cancellation on and off.')) 'the cycle says it needs Neap running'
-    NoiseStep { Ask 'report anc 0' | Out-Null } '1' '0' 'a Mode press from noise cancellation'
-    NoiseStep { Ask 'report anc 0' | Out-Null } '0' $level 'a Mode press from transparency'
-    NoiseStep { Ask 'report anc 1' | Out-Null } '1' $level 'a Mode press from off'
+    NoiseStep { Ask 'report anc 0' | Out-Null } '0' $level 'a Mode press from noise cancellation'
+    NoiseStep { Ask 'report anc 1' | Out-Null } '1' '0' 'a Mode press from off'
+    NoiseStep { Ask 'report anc 0' | Out-Null } '1' $level 'a Mode press from transparency'
     NoiseStep { Operate $mode 'Noise cancellation on/off' } '1' $level 'choosing noise cancellation on/off again'
     NoiseStep { Ask 'report anc 0' | Out-Null } '0' $level 'a Mode press without the cycle'
     Ask 'report anc 1' | Out-Null
@@ -770,11 +859,11 @@ function Profiles {
 
     $script:step = 'saving the current settings as a new profile'
     Ask 'clear' | Out-Null
-    (Pattern $bar ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act $bar invoke
     $newButton = { Control 'New profile' ([System.Windows.Automation.ControlType]::Button) }
     if (-not (Until { $null -ne (& $newButton) -and (& $newButton).Current.IsEnabled })) { Fail 'the profile menu offers to save the current settings as a new profile'; return }
     Screenshot 'profile-flyout'
-    (Pattern (& $newButton) ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act (& $newButton) invoke
 
     $field = { Control 'Profile name' ([System.Windows.Automation.ControlType]::Edit) }
     if (-not (Until { $null -ne (& $field) })) { Fail 'saving a new profile opens a name dialog'; return }
@@ -782,12 +871,12 @@ function Profiles {
     # field exists, which shows both it and the dialog half-composited.
     Start-Sleep -Milliseconds 500
     Screenshot 'profile-new-dialog'
-    (Pattern (& $field) ([System.Windows.Automation.ValuePattern])).SetValue('Gaming')
+    Act (& $field) text 'Gaming'
     $save = Control 'Save' ([System.Windows.Automation.ControlType]::Button)
     if ($null -eq $save) { Fail 'the name dialog has a Save button'; return }
     # Save is on only once there is a name to save.
     Until { $save.Current.IsEnabled } | Out-Null
-    (Pattern $save ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act $save invoke
     Check (Until { $null -ne (Control 'Gaming' ([System.Windows.Automation.ControlType]::TextBlock)) -or $null -ne (Find $script:window 'NameProperty' 'Gaming') }) 'saving names the profile Gaming'
     Start-Sleep -Milliseconds 300
     Screenshot 'profile-active'
@@ -803,11 +892,11 @@ function Profiles {
 
     # Save and Discard live in the profile menu, and Discard is there only
     # while something is edited, so the menu is opened to find it.
-    (Pattern $bar ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act $bar invoke
     Until { $null -ne (Control 'Discard' ([System.Windows.Automation.ControlType]::Button)) } | Out-Null
     $discard = Control 'Discard' ([System.Windows.Automation.ControlType]::Button)
     if ($null -ne $discard) {
-        (Pattern $discard ([System.Windows.Automation.InvokePattern])).Invoke()
+        Act $discard invoke
         Check (Until { $null -eq (Find $script:window 'NameProperty' 'Edited') }) 'discarding clears the edited mark'
     }
     else { Fail 'the bar offers Discard while edited' }
@@ -818,11 +907,11 @@ function Profiles {
 
     $rename = Control 'Rename Gaming' ([System.Windows.Automation.ControlType]::Button)
     if ($null -ne $rename) {
-        (Pattern $rename ([System.Windows.Automation.InvokePattern])).Invoke()
+        Act $rename invoke
         if (Until { $null -ne (Control 'Profile name' ([System.Windows.Automation.ControlType]::Edit)) }) {
             Screenshot 'profile-rename-dialog'
             $cancelRename = Control 'Cancel' ([System.Windows.Automation.ControlType]::Button)
-            if ($null -ne $cancelRename) { (Pattern $cancelRename ([System.Windows.Automation.InvokePattern])).Invoke() }
+            if ($null -ne $cancelRename) { Act $cancelRename invoke }
         }
         else { Fail 'renaming opens a name dialog' }
     }
@@ -830,19 +919,19 @@ function Profiles {
 
     $apps = Control 'Apps for Gaming' ([System.Windows.Automation.ControlType]::Button)
     if ($null -ne $apps) {
-        (Pattern $apps ([System.Windows.Automation.InvokePattern])).Invoke()
+        Act $apps invoke
         Until { @(FindAll $script:window 'ControlTypeProperty' ([System.Windows.Automation.ControlType]::CheckBox)).Count -gt 0 } | Out-Null
         Start-Sleep -Milliseconds 300
         Check ($null -ne (Control "Browse for a program$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button))) 'the apps picker offers to browse for a program'
         Screenshot 'profile-apps-dialog'
         $box = @(FindAll $script:window 'ControlTypeProperty' ([System.Windows.Automation.ControlType]::CheckBox)) | Select-Object -First 1
-        if ($null -ne $box) { (Pattern $box ([System.Windows.Automation.TogglePattern])).Toggle() }
+        if ($null -ne $box) { Act $box toggle }
         # The check mark has its own brief animation; screenshotting the
         # instant the toggle call returns catches it still fading in.
         Start-Sleep -Milliseconds 400
         Screenshot 'profile-apps-checked'
         $ok = Control 'OK' ([System.Windows.Automation.ControlType]::Button)
-        if ($null -ne $ok) { (Pattern $ok ([System.Windows.Automation.InvokePattern])).Invoke() }
+        if ($null -ne $ok) { Act $ok invoke }
         Check (Until { $null -eq (Find $script:window 'NameProperty' 'Not assigned to any app') }) 'checking an app in the picker assigns it'
         Start-Sleep -Milliseconds 300
         Screenshot 'profiles-assigned'
@@ -851,10 +940,10 @@ function Profiles {
 
     $delete = Control 'Delete Gaming' ([System.Windows.Automation.ControlType]::Button)
     if ($null -ne $delete) {
-        (Pattern $delete ([System.Windows.Automation.InvokePattern])).Invoke()
+        Act $delete invoke
         if (Until { $null -ne (Control 'Keep Gaming' ([System.Windows.Automation.ControlType]::Button)) }) {
             Screenshot 'profile-delete-confirm'
-            (Pattern (Control 'Keep Gaming' ([System.Windows.Automation.ControlType]::Button)) ([System.Windows.Automation.InvokePattern])).Invoke()
+            Act (Control 'Keep Gaming' ([System.Windows.Automation.ControlType]::Button)) invoke
         }
         else { Fail 'deleting Gaming asks first' }
     }
@@ -871,16 +960,16 @@ function AutoSwitching {
     Page 'Profiles'
     $bar = Control 'Profile' ([System.Windows.Automation.ControlType]::Button)
     $on = { $bar.Current.ItemStatus -replace ', Edited$', '' }
-    (Pattern $bar ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act $bar invoke
     $newButton = { Control 'New profile' ([System.Windows.Automation.ControlType]::Button) }
     if (-not (Until { $null -ne (& $newButton) -and (& $newButton).Current.IsEnabled })) { Fail 'the profile bar offers to save Desk'; return }
-    (Pattern (& $newButton) ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act (& $newButton) invoke
     if (-not (Until { $null -ne (Control 'Profile name' ([System.Windows.Automation.ControlType]::Edit)) })) { Fail 'saving Desk opens a name dialog'; return }
     Start-Sleep -Milliseconds 500
-    (Pattern (Control 'Profile name' ([System.Windows.Automation.ControlType]::Edit)) ([System.Windows.Automation.ValuePattern])).SetValue('Desk')
+    Act (Control 'Profile name' ([System.Windows.Automation.ControlType]::Edit)) text 'Desk'
     $save = Control 'Save' ([System.Windows.Automation.ControlType]::Button)
     Until { $save.Current.IsEnabled } | Out-Null
-    (Pattern $save ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act $save invoke
     Check (Until { (& $on) -eq 'Desk' }) 'saving Desk puts it on'
 
     $default = Control 'Default profile' ([System.Windows.Automation.ControlType]::ComboBox)
@@ -905,13 +994,13 @@ function AutoSwitching {
     $script:step = 'switching profiles as an app uses the microphone'
     $apps = Control 'Apps for Gaming' ([System.Windows.Automation.ControlType]::Button)
     if ($null -eq $apps) { Fail 'the Gaming row offers to choose its apps'; return }
-    (Pattern $apps ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act $apps invoke
     $when = { Control 'When Pretend Chat switches' ([System.Windows.Automation.ControlType]::ComboBox) }
     if (-not (Until { $null -ne (& $when) })) { Fail 'the apps picker asks when Pretend Chat switches'; return }
     Check ((Shown (& $when)) -eq "While it's open") 'Pretend Chat switches while it is open until told otherwise'
     Choose (& $when) "While it's using the microphone"
     Screenshot 'profile-apps-microphone'
-    (Pattern (Control 'OK' ([System.Windows.Automation.ControlType]::Button)) ([System.Windows.Automation.InvokePattern])).Invoke()
+    Act (Control 'OK' ([System.Windows.Automation.ControlType]::Button)) invoke
     # The row's line of apps is drawn; its apps button says it to a screen reader.
     $appsButton = { Control 'Apps for Gaming' ([System.Windows.Automation.ControlType]::Button) }
     Check (Until { $b = & $appsButton; $null -ne $b -and $b.Current.HelpText -eq 'Pretend Chat (while using the microphone)' }) 'the Gaming row says Pretend Chat switches on the microphone'
@@ -930,12 +1019,12 @@ function PowerCycle {
     $script:step = 'the profile bar with the headset off'
     $bar = Control 'Profile' ([System.Windows.Automation.ControlType]::Button)
     if ($null -ne $bar) {
-        (Pattern $bar ([System.Windows.Automation.InvokePattern])).Invoke()
+        Act $bar invoke
         Check (Until { @(Everywhere 'NameProperty' "Neap can't reach the headset's settings.").Count -gt 0 }) 'with the headset off, the profile list says why it is unavailable'
         $save = Control 'New profile' ([System.Windows.Automation.ControlType]::Button)
         Check ($null -ne $save -and -not $save.Current.IsEnabled) 'with the headset off, saving a new profile is not offered'
         Screenshot 'profile-off'
-        try { (Pattern $bar ([System.Windows.Automation.ExpandCollapsePattern])).Collapse() } catch { }
+        try { Act $bar collapse } catch { }
     }
     else { Fail 'the window has a profile bar while the headset is off' }
     Ask 'on' | Out-Null
@@ -978,52 +1067,71 @@ try {
     Check (Until { (Header) -eq 'Headset connected' } 20) 'the app reads the pretend headset as connected'
     Check ($script:window.Current.Name -like '*pretend*') 'the window says it is a pretend run'
 
-    Section 'Pages'
-    foreach ($page in 'Home', 'Audio', 'Equaliser', 'Controls', 'Profiles', 'Device', 'Settings') {
-        Page $page
-        # A moment for the page's entrance to finish drawing.
-        Start-Sleep -Milliseconds 400
-        Screenshot $page.ToLowerInvariant()
+    if (Wanted 'Pages') {
+        Section 'Pages'
+        foreach ($page in 'Home', 'Audio', 'Equaliser', 'Controls', 'Profiles', 'Device', 'Settings') {
+            Page $page
+            # A moment for the page's entrance to finish drawing.
+            Start-Sleep -Milliseconds 400
+            Screenshot $page.ToLowerInvariant()
+        }
     }
 
-    Section 'Settings'
-    foreach ($page in 'Audio', 'Controls', 'Device') { Settings $page }
-    Drawer 'Audio' 'superhuman_hearing' 'shh_preset', 'shh_level'
-    Drawer 'Audio' 'noise_gate' 'noise_gate_threshold'
-    $missed = @($script:registry | Where-Object { $_.writable -and $_.kind -ne 'Text' -and -not $script:covered[$_.name] } | ForEach-Object { $_.name })
-    Write-Host "  note  writable settings with no control on these pages: $($missed -join ', ')"
+    if (Wanted 'Settings') {
+        Section 'Settings'
+        Settings 'Audio'
+        Drawer 'Audio' 'superhuman_hearing' 'shh_preset', 'shh_level'
+        Drawer 'Audio' 'noise_gate' 'noise_gate_threshold'
+        foreach ($page in 'Controls', 'Device') { Settings $page }
+        $missed = @($script:registry | Where-Object { $_.writable -and $_.kind -ne 'Text' -and -not $script:covered[$_.name] } | ForEach-Object { $_.name })
+        Write-Host "  note  writable settings with no control on these pages: $($missed -join ', ')"
+    }
 
-    Section 'Equaliser'
-    Band 'Game' '1 kHz' '0x1270'
-    Preset 'Game' 'Vocal Boost' '0x1210' '4'
-    Band 'Microphone' '1 kHz' '0x1370'
-    Preset 'Microphone' 'Clarity' '0x1310' '3'
+    if (Wanted 'Equaliser') {
+        Section 'Equaliser'
+        Band 'Game' '1 kHz' '0x1270'
+        Preset 'Game' 'Vocal Boost' '0x1210' '4'
+        Band 'Microphone' '1 kHz' '0x1370'
+        Preset 'Microphone' 'Clarity' '0x1310' '3'
+        PresetTools
+    }
 
-    Section 'Windows'
-    WindowsOwned
-    Format
+    if (Wanted 'Windows') {
+        Section 'Windows'
+        WindowsOwned
+        Format
+    }
 
-    Section 'Chat wheel'
-    Wheel
+    if (Wanted 'Chat wheel') {
+        Section 'Chat wheel'
+        Wheel
+    }
 
-    PresetTools
+    if (Wanted 'Home') {
+        Section 'Home'
+        Quick
+        HomeExtras
+    }
 
-    Section 'Home'
-    Quick
-    HomeExtras
+    if (Wanted 'Noise control') {
+        Section 'Noise control'
+        NoiseControl
+    }
 
-    Section 'Noise control'
-    NoiseControl
+    if (Wanted 'Profiles') {
+        Section 'Profiles'
+        Profiles
+        AutoSwitching
+    }
 
-    Section 'Profiles'
-    Profiles
-    AutoSwitching
+    if (Wanted 'Headset') {
+        Section 'Headset'
+        Battery
+        Spare
+        PowerCycle
+    }
 
-    Section 'Headset'
-    Battery
-    Spare
-    PowerCycle
-
+    # Always, for whichever sections ran: nothing refused, no slot base address.
     Section 'Everything sent'
     Collect
     $refusals = @(Ask 'refusals')

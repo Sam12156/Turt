@@ -18,6 +18,8 @@ permissions:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # Avalonia's build tools report each build to Avalonia unless told not to.
+  AVALONIA_TELEMETRY_OPTOUT: 1
 
 jobs:
   windows:
@@ -53,7 +55,7 @@ jobs:
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $zip" | Out-File -Encoding ascii "$zip.sha256"
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: |
@@ -95,7 +97,7 @@ jobs:
           version="${TAG#v}"
           APPIMAGETOOL="$RUNNER_TEMP/appimagetool" bash packaging/linux/build-appimage.sh publish "$version" dist
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
           path: |
@@ -112,7 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
@@ -160,7 +162,7 @@ jobs:
             '2. If it says it needs FUSE, install **libfuse2** from your distribution, or run it as `./Turt.AppImage --appimage-extract-and-run`.'
             '3. The first time, Turt may say it is not allowed to use the headset. Choose **Allow access**: your system asks for your password once, and the only thing it changes is a small rule file that lets you use the headset.'
             '4. The download is not signed. Check it against the **.sha256** file beside it if you like: `sha256sum -c` on that file.'
-            '5. Turt tells you when a newer version is out and opens its page; download the new file to replace the old one.'
+            '5. Turt tells you when a newer version is out. **Update and restart** downloads it, checks it and puts it in place of the old file.'
             ''
           )
           # Release pages keep every line break, so the changelog's wrapped

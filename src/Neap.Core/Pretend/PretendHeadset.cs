@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Neap.Core.Audio;
 using Neap.Core.Connection;
+using Neap.Core.Firmware;
 using Neap.Core.Hid;
 using Neap.Core.Presets;
 using Neap.Core.Protocol;
@@ -50,7 +51,6 @@ public sealed record PretendRefusal(string Frame, string Reason);
 public sealed class PretendHeadset : IDeviceSource
 {
     public const ushort DockProduct = 0x229B;
-    public const ushort TransmitterProduct = 0x229D;
     public const ushort HeadsetProduct = 0x229E;
     public const ushort AtlasTransmitterProduct = 0x225E;
     public const ushort AtlasHeadsetProduct = 0x2260;
@@ -58,6 +58,9 @@ public sealed class PretendHeadset : IDeviceSource
     /// <summary>With the pretend flag, pretends to be an Atlas Air; see the constructor.</summary>
     public const string AtlasFlag = "--atlas";
     public const string HeadsetName = "Pretend Headset";
+
+    /// <summary>The USB product string the Atlas Air's transmitter gives, as a tester's system logged it.</summary>
+    public const string AtlasTransmitterName = "Atlas Air";
     public const string Serial = "PRETEND-0000001";
 
     /// <summary>Bytes of payload one inbound report carries after its id and length.</summary>
@@ -82,8 +85,6 @@ public sealed class PretendHeadset : IDeviceSource
     private const string AtlasSilent = "3DT";
 
     private const int NameKey = 0x220;
-    private const int SlotBlock = 0x400;
-    private const int SlotStride = 0x20;
 
     // The Charging Dock's slot, and where in it the spare battery's charge sits.
     private const int DockSlot = 0;
@@ -107,18 +108,28 @@ public sealed class PretendHeadset : IDeviceSource
     /// <summary>The playback loudness level the headset holds, in decibels; the Atlas Air does not answer for it.</summary>
     private float _loudnessDb = LoudnessBoost.StockDb;
 
+    /// <summary>The game equaliser's ten bands as the headset holds them, from the stock table until they are set.</summary>
+    private readonly ParametricBand[] _bands = [.. StockBands.Game];
+
+    /// <summary>The game equaliser's stored record, as shipped until it is written.</summary>
+    private GameEqRecord _record = GameEqRecord.Shipped;
+
+    /// <summary>The frame of a stored-record write that has begun and is waiting for its later reports.</summary>
+    private List<byte>? _recordFrame;
+
     /// <summary>The product id of the device it is opened through: the Charging Dock, or the Atlas Air's transmitter.</summary>
     private readonly ushort _product;
 
+    /// <param name="wired">Be reached over the headset's own cable, not through a dock.</param>
     /// <param name="atlas">
     /// Be an Atlas Air, as one owner's recording showed it: through its own
     /// transmitter, with no transmitter slots in use, no answer for the game
     /// and chat mix, its volume mirrored at 0x260 with 0x2a0 at 100, 0x290 at
     /// 1 on its transmitter, and 0x620 turning on and off with the mute.
     /// </param>
-    public PretendHeadset(bool atlas = false)
+    public PretendHeadset(bool atlas = false, bool wired = false)
     {
-        _product = atlas ? AtlasTransmitterProduct : DockProduct;
+        _product = atlas ? AtlasTransmitterProduct : wired ? HeadsetProduct : DockProduct;
         _values = Defaults();
         _game[0] = new Preset(PresetStore.FirstCustomId, "Night Raid",
             new[] { 30, 20, 0, -10, 0, 10, 30, 40, 30, 20 }, Bank.Game, true);
@@ -199,6 +210,21 @@ public sealed class PretendHeadset : IDeviceSource
     /// <summary>The playback loudness level the headset currently holds, in decibels.</summary>
     public float LoudnessDb { get { lock (_gate) return _loudnessDb; } }
 
+    /// <summary>The game equaliser's bands as the headset currently holds them.</summary>
+    public IReadOnlyList<ParametricBand> Bands { get { lock (_gate) return [.. _bands]; } }
+
+    /// <summary>The game equaliser's stored record as the headset currently holds it; set to start from another.</summary>
+    public GameEqRecord Record { get { lock (_gate) return _record; } init => _record = value; }
+
+    /// <summary>Whether it answers and takes the live band commands, as a firmware with them does; off, it ignores them, as one without them would.</summary>
+    public bool AnswersBands { get; init; } = true;
+
+    /// <summary>Bytes given in place of the stored record when it is read, for a record Neap does not understand.</summary>
+    public byte[]? UnknownRecord { get; init; }
+
+    /// <summary>The flash the firmware edits touch, which flash reads are answered from.</summary>
+    public PretendFlash Flash { get; } = new();
+
     /// <summary>Every frame sent, in order.</summary>
     public IReadOnlyList<byte[]> Sent
     {
@@ -239,10 +265,10 @@ public sealed class PretendHeadset : IDeviceSource
     /// <remarks>A transmitter's lighting is held in its slot, at +1 and +2.</remarks>
     public string? Value(int key)
     {
-        int inSlot = key - SlotBlock;
+        int inSlot = key - Transmitters.Block;
         lock (_gate)
-            return inSlot is >= 0 and < Transmitters.Slots * SlotStride && inSlot % SlotStride is 1 or 2
-                ? _control[inSlot / SlotStride][inSlot % SlotStride]
+            return inSlot is >= 0 and < Transmitters.Slots * Transmitters.Stride && inSlot % Transmitters.Stride is 1 or 2
+                ? _control[inSlot / Transmitters.Stride][inSlot % Transmitters.Stride]
                 : _values.GetValueOrDefault(key);
     }
 
@@ -291,7 +317,7 @@ public sealed class PretendHeadset : IDeviceSource
             _info[DockSlot][SpareEntry] = percent?.ToString(CultureInfo.InvariantCulture) ?? SpareBattery.EmptySlot;
             if (!_on) return;
             var kvp = new StringBuilder();
-            Append(kvp, Hex(SlotBlock), SlotRecord(DockSlot));
+            Append(kvp, Hex(Transmitters.Block), SlotRecord(DockSlot));
             Enqueue($"{{\"UP\":\"TX1\",\"KVP\":{{{kvp}}}}}", reply: false);
         }
     }
@@ -325,7 +351,7 @@ public sealed class PretendHeadset : IDeviceSource
     {
         public ushort ProductId => headset._product;
 
-        public string Name => HeadsetName;
+        public string Name => headset._product == AtlasTransmitterProduct ? AtlasTransmitterName : HeadsetName;
 
         public string Describe() => $"pretend 0x{HidControl.VendorId:x4}:0x{headset._product:x4}";
 
@@ -350,8 +376,13 @@ public sealed class PretendHeadset : IDeviceSource
         lock (_gate)
         {
             _sent.Add(frame);
-            if (IsLoudnessCommand(frame))
+            if (StoredRecord(frame))
+            {
+            }
+            else if (IsLoudnessCommand(frame))
                 Loudness(frame);
+            else if (IsFlashRead(frame))
+                ReplyFlash(frame);
             else if (_atlas && IsLightRead(frame))
                 ReplyLight();
             else if (_atlas && IsInputsRead(frame))
@@ -414,6 +445,58 @@ public sealed class PretendHeadset : IDeviceSource
         _unraised.Add(refusal);
     }
 
+    // -- the stored record (RACE commands 0x0A00 and 0x0A01) -----------------
+
+    /// <summary>Takes in a report of a stored-record read or write, and says whether it was one.</summary>
+    /// <remarks>A write arrives in several reports, so the later ones are taken as its continuation.</remarks>
+    private bool StoredRecord(byte[] report)
+    {
+        int length = report[1];
+        if (_recordFrame is not null)
+        {
+            _recordFrame.AddRange(report.AsSpan(3, length).ToArray());
+            FinishRecordWrite();
+            return true;
+        }
+
+        bool race = report.Length >= 9 && report[0] == Frames.OutReportId && report[3] == Frames.RaceStart && report[4] == Frames.RaceCommand;
+        int command = race ? report[7] | (report[8] << 8) : 0;
+        if (command == NvKey.WriteCommand)
+        {
+            _recordFrame = [.. report.AsSpan(3, length).ToArray()];
+            FinishRecordWrite();
+            return true;
+        }
+
+        if (command != NvKey.ReadCommand || BinaryPrimitives.ReadUInt16LittleEndian(report.AsSpan(9, 2)) != GameEqRecord.Key)
+            return false;
+
+        if (_on)
+        {
+            var reply = new List<byte> { Frames.RaceStart, Frames.RaceReply, 0xBE, 0x00, 0x00, 0x0A, 0xBA, 0x00 };
+            reply.AddRange(UnknownRecord ?? _record.Bytes.ToArray());
+            Fragment([.. reply]);
+        }
+
+        return true;
+    }
+
+    /// <summary>Applies a stored-record write once all of its reports have arrived.</summary>
+    private void FinishRecordWrite()
+    {
+        var frame = _recordFrame!;
+        int total = 4 + (frame[2] | (frame[3] << 8));
+        if (frame.Count < total) return;
+
+        _recordFrame = null;
+        var payload = frame.GetRange(6, total - 6);
+        if (_on && BinaryPrimitives.ReadUInt16LittleEndian(payload.ToArray()) == GameEqRecord.Key
+            && GameEqRecord.Parse(payload.GetRange(2, payload.Count - 2).ToArray()) is { } record)
+        {
+            _record = record;
+        }
+    }
+
     // -- the loudness command (a RACE command, not a set_kvp write) ----------
 
     private const ushort SetOp = 0;
@@ -436,18 +519,54 @@ public sealed class PretendHeadset : IDeviceSource
         // The Atlas Air's stored monitoring gain is only ever read, as its firmware has it (F120).
         if (param == Sidetone.GainParam && _atlas && op != SetOp)
             ReplyLevel(param, Sidetone.GainFor(int.Parse(_values[0x630], CultureInfo.InvariantCulture)));
+        if (BandWrites.TryParse(param, out int band, out var parameter))
+        {
+            if (!AnswersBands) return;
+            Band(op, param, band, parameter, BinaryPrimitives.ReadUInt32BigEndian(frame.AsSpan(15, 4)));
+            return;
+        }
+
         if (param != LoudnessBoost.InputLevelParam) return;
 
         if (op == SetOp) _loudnessDb = LoudnessBoost.ClampLevel(value);
         else ReplyLevel(param, _loudnessDb);
     }
 
+    /// <summary>Applies or answers one game band's parameter, as SP2Tools found the Stealth Pro II does and read in the Atlas Air's firmware.</summary>
+    private void Band(ushort op, uint param, int band, BandParameter parameter, uint raw)
+    {
+        var held = _bands[band];
+        if (op != SetOp)
+        {
+            ReplyRaw(param, parameter switch
+            {
+                BandParameter.Type => (uint)held.Type,
+                BandParameter.Frequency => BitConverter.SingleToUInt32Bits((float)held.Hertz),
+                BandParameter.Q => BitConverter.SingleToUInt32Bits((float)held.Q),
+                _ => BitConverter.SingleToUInt32Bits((float)held.Gain),
+            });
+            return;
+        }
+
+        float number = BitConverter.UInt32BitsToSingle(raw);
+        _bands[band] = parameter switch
+        {
+            BandParameter.Type => held with { Type = (BandType)raw },
+            BandParameter.Frequency => held with { Hertz = number },
+            BandParameter.Q => held with { Q = number },
+            _ => held with { Gain = number },
+        };
+    }
+
     /// <summary>Queues the reply to a read of the command: the parameter, then its level.</summary>
-    private void ReplyLevel(uint param, float db)
+    private void ReplyLevel(uint param, float db) => ReplyRaw(param, BitConverter.SingleToUInt32Bits(db));
+
+    /// <summary>Queues the reply to a read of the command: the parameter, then its raw value.</summary>
+    private void ReplyRaw(uint param, uint raw)
     {
         var payload = new byte[8];
         BinaryPrimitives.WriteUInt32BigEndian(payload, param);
-        BinaryPrimitives.WriteSingleBigEndian(payload.AsSpan(4), db);
+        BinaryPrimitives.WriteUInt32BigEndian(payload.AsSpan(4), raw);
 
         int inner = 2 + payload.Length;
         var message = new byte[4 + inner];
@@ -459,6 +578,21 @@ public sealed class PretendHeadset : IDeviceSource
         message[5] = (byte)(LoudnessBoost.CommandId >> 8);
         payload.CopyTo(message, 6);
         Fragment(message);
+    }
+
+    // -- flash reads (RACE command 0x1680) ------------------------------------
+
+    private static bool IsFlashRead(byte[] frame) =>
+        frame.Length >= 15 && frame[0] == Frames.OutReportId
+        && frame[3] == Frames.RaceStart && frame[4] == Frames.RaceCommand
+        && (frame[7] | (frame[8] << 8)) == FlashRead.CommandId;
+
+    /// <summary>Queues the headset's answer to a flash read, from <see cref="Flash"/>.</summary>
+    private void ReplyFlash(byte[] frame)
+    {
+        if (_atlas || !_on) return;
+        int address = BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(11, 4));
+        Fragment(FlashRead.Reply(address, Flash.Word(address)));
     }
 
     // -- the transmitter's light (a RACE command the transmitter answers) -----
@@ -534,7 +668,7 @@ public sealed class PretendHeadset : IDeviceSource
     /// </summary>
     /// <remarks>The Atlas Air's transmitter group sits among the slots' keys and is read as plain values.</remarks>
     private static bool IsPlainValue(int key) =>
-        (key is not (>= SlotBlock and < SlotBlock + Transmitters.Slots * SlotStride)
+        (key is not (>= Transmitters.Block and < Transmitters.Block + Transmitters.Slots * Transmitters.Stride)
          || Registry.ByKey.TryGetValue(key, out var setting) && setting.Category == "TX")
         && !(key >= 0x1700 && key < 0x1900);
 
@@ -572,7 +706,8 @@ public sealed class PretendHeadset : IDeviceSource
             {
                 // The Atlas Air keeps its mic monitoring level where the
                 // Stealth Pro II keeps its AI noise reduction switch.
-                wire = Registry.WireValue(key, value, _atlas && key == 0x630 ? 0x620 : null);
+                wire = Registry.WireValue(key, value, _atlas && key == 0x630 ? 0x620 : null,
+                    _atlas ? HeadsetModels.AtlasAir : HeadsetModels.StealthProII);
             }
             catch (ArgumentException ex)
             {
@@ -603,11 +738,11 @@ public sealed class PretendHeadset : IDeviceSource
             changed[at] = to;
         }
 
-        int inSlot = key - SlotBlock;
-        if (!IsPlainValue(key) && inSlot is >= 0 and < Transmitters.Slots * SlotStride)
+        int inSlot = key - Transmitters.Block;
+        if (!IsPlainValue(key) && inSlot is >= 0 and < Transmitters.Slots * Transmitters.Stride)
         {
             // Only +1 and +2 get this far: WireValue refuses the rest.
-            _control[inSlot / SlotStride][inSlot % SlotStride] = value;
+            _control[inSlot / Transmitters.Stride][inSlot % Transmitters.Stride] = value;
             return null;
         }
 

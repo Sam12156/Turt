@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -47,7 +46,7 @@ namespace Neap.Desktop.Controls;
 /// </para>
 /// <para>
 /// Undo and Redo step through the edits made to the curve since the page
-/// was opened: each drag, typed value, adjustment added or removed, preset
+/// was opened: each drag, typed value, preset
 /// chosen or discarded is one step, and a burst of slider or key edits is
 /// one. They go back through the same writes an edit uses. The steps are
 /// forgotten on choosing the other bank, saving, deleting, starting a new
@@ -55,8 +54,8 @@ namespace Neap.Desktop.Controls;
 /// put back no longer exists.
 /// </para>
 /// <para>
-/// Compare plays the headset flat for as long as it is held; see
-/// <see cref="CompareHold"/>. The curve is put back on release, and
+/// Compare plays the headset flat for as long as it is held, or until it
+/// is pressed again; see <see cref="CompareHold"/>. The curve is put back on release, and
 /// whenever the button, the page, the window or the app is left.
 /// </para>
 /// </remarks>
@@ -79,6 +78,10 @@ public partial class EqualiserPanel : UserControl
 
     private readonly List<BandCell> _cells = new();
     private ScrollViewer? _scroller;
+
+    /// <summary>How many panels have been made, for each one's own group of mode buttons.</summary>
+    private static int _panels;
+
     private BankState? _state;
     private string? _confirmingDelete;
     private bool _folded;
@@ -101,6 +104,12 @@ public partial class EqualiserPanel : UserControl
     public EqualiserPanel()
     {
         InitializeComponent();
+        // A group of its own: both panels are on the page at once, and buttons
+        // sharing a group name are one choice, so the hidden panel's buttons
+        // would clear this panel's.
+        string group = $"EqualiserMode{++_panels}";
+        ModeBands.GroupName = group;
+        ModeParametric.GroupName = group;
         OverwriteButton.Content = Strings.Get("Equaliser_OverwriteAny");
         SaveButton.Content = Strings.Get("Equaliser_SaveAsNew");
         AutomationProperties.SetName(Presets, Strings.Get(Bank == Bank.Game ? "Equaliser_GamePresets" : "Equaliser_MicPresets"));
@@ -120,7 +129,7 @@ public partial class EqualiserPanel : UserControl
         };
         UndoButton.Click += async (_, _) => await Go(undo: true);
         RedoButton.Click += async (_, _) => await Go(undo: false);
-        WireCompare();
+        CompareHold.Wire(CompareButton, () => _comparing, StartCompare, StopCompare);
         SaveButton.Click += async (_, _) => await SaveAsNew();
 
         // Overwriting deletes the preset before saving over it, so it asks
@@ -143,8 +152,6 @@ public partial class EqualiserPanel : UserControl
         };
         Response.DragStarted += () => _dragFrom = _current;
         Response.DragEnded += EndDrag;
-        Parametric.DragStarted += () => _dragFrom = _current;
-        Parametric.DragEnded += EndDrag;
         Response.BandNudged += (index, tenths) =>
             Edit(() => AppServices.Presets.SetBand(Bank, index, tenths), $"band{index}");
         Response.BandReverted += index => Edit(() => AppServices.Presets.RevertBand(Bank, index));
@@ -158,57 +165,134 @@ public partial class EqualiserPanel : UserControl
         ModeBands.IsCheckedChanged += (_, _) =>
         {
             if (_painting || ModeBands.IsChecked != true) return;
-            AppServices.Presets.UseBands(Bank);
+            if (ParametricService.Active) AppServices.Parametric.Leave(AppServices.Presets.LiveBands(Bank) ?? new int[BandWrites.Bands]);
+            _parametricWanted = false;
             ClearHistory();
+            Paint();
         };
         ModeParametric.IsCheckedChanged += async (_, _) =>
         {
             if (_painting || ModeParametric.IsChecked != true) return;
-            if (AppServices.Presets.ParametricChange(Bank) is { } change)
+            _parametricWanted = true;
+            ParametricSaid.Text = string.Empty;
+            ClearHistory();
+            if (AppSettings.Current.ParametricOn) EnterParametric();
+            else
             {
-                AskBeforeParametric(change);
+                Paint();
+                await TurnParametricOn(askedFromMode: true);
+            }
+        };
+        ParametricTurnOn.Click += async (_, _) => await TurnParametricOn(askedFromMode: false);
+        Parametric.TurnOffAsked += async () => await TurnParametricOff();
+        ParametricTools.Content = Parametric.Tools;
+        TakenOverNotice.ActionInvoked += (_, _) => ModeParametric.IsChecked = true;
+    }
+
+    /// <summary>The headset left Parametric for the ten bands, after another app or its own Mode button changed them, so the page shows the ten bands too.</summary>
+    /// <remarks>Parametric chosen on this page is no longer what is heard, so the choice is let go with it; otherwise the page would go on showing a shape the headset no longer plays.</remarks>
+    private void OnTakenOver()
+    {
+        _parametricWanted = false;
+        ClearHistory();
+        Paint();
+    }
+
+    private void EnterParametric()
+    {
+        AppServices.Parametric.Enter();
+        Paint();
+    }
+
+    /// <summary>Asks before clearing the headset's gain correction, then does it and says how it went.</summary>
+    /// <remarks>
+    /// Declined straight after choosing Parametric, the choice goes back to
+    /// the ten bands, as nothing changed. Anything that goes wrong is said in
+    /// the panel, beside the button that tries again.
+    /// </remarks>
+    /// <param name="askedFromMode">Whether Parametric was just chosen, rather than the panel's button pressed.</param>
+    private async Task TurnParametricOn(bool askedFromMode)
+    {
+        if (!await Ask("Parametric_TurnOnTitle", "Parametric_TurnOnBody", "Parametric_TurnOn"))
+        {
+            if (askedFromMode)
+            {
+                _parametricWanted = false;
+                Paint();
+            }
+
+            return;
+        }
+
+        ParametricTurnOn.IsEnabled = false;
+        try
+        {
+            var result = await AppServices.ParametricOn.TurnOn();
+            if (result.Outcome is SwitchOutcome.Done or SwitchOutcome.AlreadyDone)
+            {
+                ParametricSaid.Text = string.Empty;
+                if (_parametricWanted) EnterParametric();
                 return;
             }
-            await AppServices.Presets.UseParametric(Bank);
-            ClearHistory();
-        };
-        var confirm = FlyoutBase.GetAttachedFlyout(ModeParametric)!;
-        confirm.Opened += (_, _) => ParametricNo.Focus();
-        ParametricNo.Click += (_, _) => confirm.Hide();
-        ParametricYes.Click += async (_, _) =>
+
+            ParametricSaid.Text = Strings.Get(Saying(SwitchLook.Say(result, turningOn: true)));
+        }
+        finally
         {
-            confirm.Hide();
-            await AppServices.Presets.UseParametric(Bank);
-            ClearHistory();
-        };
-        Parametric.Changed += burst =>
-        {
-            var before = _current;
+            ParametricTurnOn.IsEnabled = true;
             Paint();
-            if (_dragFrom is null) Record(before, burst);
-        };
+        }
     }
 
-    /// <summary>
-    /// Asks first, in place, when choosing Parametric would change what is
-    /// heard, with the safe answer focused; see the flyout on the button.
-    /// </summary>
-    private void AskBeforeParametric(ParametricStart change)
+    /// <summary>Asks before putting the stock bands and gain correction back, then does it and goes back to the ten bands.</summary>
+    private async Task TurnParametricOff()
     {
-        ParametricQuestion.Text = Strings.Get(change == ParametricStart.Reopen
-            ? "Equaliser_ParametricReopens" : "Equaliser_ParametricStartsFlat");
-        FlyoutBase.ShowAttachedFlyout(ModeParametric);
+        if (!await Ask("Parametric_TurnOffTitle", "Parametric_TurnOffBody", "Parametric_TurnOff")) return;
 
-        // Set back to Bands once this click has finished changing the
-        // group's own selection: done from inside it, the group loses track
-        // and shows neither as chosen.
-        Dispatcher.UIThread.Post(() =>
+        var result = await AppServices.ParametricOn.Restore();
+        if (result.Outcome is SwitchOutcome.Done or SwitchOutcome.AlreadyDone)
         {
-            _painting = true;
-            ModeBands.IsChecked = true;
-            _painting = false;
-        });
+            AppServices.Parametric.Leave(AppServices.Presets.LiveBands(Bank) ?? new int[BandWrites.Bands]);
+            _parametricWanted = false;
+            ClearHistory();
+            Paint();
+            return;
+        }
+
+        await Complain(Strings.Get("Parametric_TurnOffTitle"), Strings.Get(Saying(SwitchLook.Say(result, turningOn: false))));
     }
+
+    private async Task<bool> Ask(string heading, string body, string act) => await new NeapDialog
+    {
+        Heading = Strings.Get(heading),
+        Body = new TextBlock { MaxWidth = 440, Text = Strings.Get(body), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+        PrimaryButtonText = Strings.Get(act),
+        CloseButtonText = Strings.Get("Dialog_Cancel"),
+    }.ShowAsync(this);
+
+    /// <summary>The words for what turning Parametric on or off came to.</summary>
+    private static string Saying(SwitchSaying saying) => saying switch
+    {
+        SwitchSaying.TurnedOn => "Parametric_SaidTurnedOn",
+        SwitchSaying.RestoredStock => "Parametric_SaidRestoredStock",
+        SwitchSaying.WasAlreadyOn => "Parametric_SaidWasAlreadyOn",
+        SwitchSaying.WasAlreadyStock => "Parametric_SaidWasAlreadyStock",
+        SwitchSaying.CouldNotRead => "Parametric_SaidCouldNotRead",
+        SwitchSaying.NoHeadset => "Parametric_SaidNoHeadset",
+        SwitchSaying.LowBattery => "Parametric_SaidLowBattery",
+        SwitchSaying.ReadOnly => "Parametric_SaidReadOnly",
+        SwitchSaying.NoLiveBands => "Parametric_SaidNoLiveBands",
+        SwitchSaying.NotChangedAndPutBack => "Parametric_SaidNotChangedAndPutBack",
+        _ => "Parametric_SaidNotChangedAndNotPutBack",
+    };
+
+    /// <summary>Whether Parametric was chosen, as a choice to be made good once it is turned on.</summary>
+    private bool _parametricWanted;
+
+    /// <summary>Whether this panel offers the true parametric equaliser: the Stealth Pro II's game bank, while Neap offers it.</summary>
+    private bool ParametricOffered =>
+        Bank == Bank.Game && AppServices.Headset.Model is { HasParametricBands: true }
+        && ParametricService.Offered;
 
     /// <summary>Which of the headset's equalisers this panel shapes.</summary>
     public Bank Bank
@@ -221,6 +305,9 @@ public partial class EqualiserPanel : UserControl
     {
         base.OnLoaded(e);
         AppServices.Headset.Changed += Paint;
+        AppServices.Parametric.Reset += Paint;
+        AppServices.Parametric.ShapeChanged += Paint;
+        AppServices.Parametric.TakenOver += OnTakenOver;
         ShowWaiting(Wait.Reading);
         BuildBands();
         await Reload();
@@ -264,15 +351,23 @@ public partial class EqualiserPanel : UserControl
     {
         base.OnUnloaded(e);
         AppServices.Headset.Changed -= Paint;
+        AppServices.Parametric.Reset -= Paint;
+        AppServices.Parametric.ShapeChanged -= Paint;
+        AppServices.Parametric.TakenOver -= OnTakenOver;
         AppServices.Headset.StatusChanged -= OnStatusChanged;
         StopCompare();
     }
 
+    /// <remarks>
+    /// A read that fails, as one can just after the headset reconnects, is
+    /// tried again at the next status, since the page then says to try again.
+    /// </remarks>
     private async void OnStatusChanged(HeadsetStatus status)
     {
         if (status.Link != Link.Connected) return;
         AppServices.Headset.StatusChanged -= OnStatusChanged;
         await Reload();
+        if (_state is null && this.InWindow()) AppServices.Headset.StatusChanged += OnStatusChanged;
     }
 
     private async Task Reload()
@@ -314,7 +409,7 @@ public partial class EqualiserPanel : UserControl
         // Hidden only while waiting, never blinked on a repaint: hiding the
         // parametric panel stops its test tone.
         if (waiting) Parametric.IsVisible = false;
-        Mode.IsVisible = !waiting && ParametricEq.Covers(Bank);
+        Mode.IsVisible = !waiting && ParametricOffered;
     }
 
     /// <summary>
@@ -331,14 +426,13 @@ public partial class EqualiserPanel : UserControl
         if (_scroller is null || EditorCard.Bounds.Height <= 0) return;
         if (EditorCard.TranslatePoint(default, _scroller) is not { } at) return;
 
-        double now = Parametric.IsVisible ? Parametric.CurveHeight : Response.Height;
+        double now = Response.Height;
         double around = EditorCard.Bounds.Height - now;
         double top = at.Y + _scroller.Offset.Y;
         double height = Math.Clamp(_scroller.Viewport.Height - Space.XL - top - around, CurveLeast, CurveMost);
         if (Math.Abs(height - now) < 0.5) return;
 
         Response.Height = height;
-        Parametric.CurveHeight = height;
     }
 
     /// <summary>Puts the presets beside the editor when there is room for both, and above it when there is not.</summary>
@@ -349,9 +443,17 @@ public partial class EqualiserPanel : UserControl
         _beside = beside;
 
         Layout.ColumnDefinitions = beside ? new ColumnDefinitions("200,*") : new ColumnDefinitions("*");
-        Grid.SetColumn(EditorCard, beside ? 1 : 0);
-        Grid.SetRow(EditorCard, beside ? 0 : 1);
-        Layout.RowSpacing = beside ? 0 : Space.S;
+        PlaceEditor();
+    }
+
+    /// <summary>Puts the editor beside or below the presets, or across the whole width when the presets are hidden.</summary>
+    private void PlaceEditor()
+    {
+        bool alone = !PresetsCard.IsVisible;
+        Grid.SetColumn(EditorCard, _beside && !alone ? 1 : 0);
+        Grid.SetColumnSpan(EditorCard, _beside && alone ? 2 : 1);
+        Grid.SetRow(EditorCard, _beside || alone ? 0 : 1);
+        Layout.RowSpacing = _beside || alone ? 0 : Space.S;
     }
 
     // -- the bands ---------------------------------------------------------
@@ -454,7 +556,9 @@ public partial class EqualiserPanel : UserControl
 
         int free = _state.FreeSlots.Count;
         NewButton.IsEnabled = free > 0;
-        FreeSlots.Text = Strings.Format("Equaliser_FreeSlots", free, PresetStore.CustomSlots);
+        FreeSlots.Text = _state.FullyRead
+            ? Strings.Format("Equaliser_FreeSlots", free, PresetStore.CustomSlots)
+            : Strings.Get("Preset_SlotsUnread");
     }
 
     /// <summary>
@@ -544,10 +648,22 @@ public partial class EqualiserPanel : UserControl
     /// Builds the in-place confirmation that replaces a preset's chip while
     /// its deletion is pending: Delete and Cancel, with no dialog.
     /// </summary>
+    /// <remarks>
+    /// Either answer rebuilds the row and takes away the button the keyboard
+    /// was on, so it is put back: on the preset after Cancel, and on the
+    /// preset now in its place after Delete.
+    /// </remarks>
     private Control ConfirmChip(Preset preset)
     {
         var delete = new Button { Content = Strings.Get("Equaliser_Delete") };
         var cancel = new Button { Content = Strings.Get("Dialog_Cancel") };
+        var confirm = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = Space.S,
+            Margin = new Thickness(Space.S, Space.XS),
+            Children = { delete, cancel },
+        };
         // The keyboard lands on the safe choice, where the delete button it
         // came from was, not on the destructive one.
         cancel.AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => cancel.Focus());
@@ -559,28 +675,35 @@ public partial class EqualiserPanel : UserControl
             // Deleting reads the bank back, which takes seconds; one press is one delete.
             delete.IsEnabled = cancel.IsEnabled = false;
             _confirmingDelete = null;
+            int at = CustomSlots.Children.IndexOf(confirm);
             string? trouble = await AppServices.Presets.Delete(Bank, preset.Name);
             if (trouble is not null) await Complain(Strings.Get("Equaliser_CouldNotDelete"), trouble);
+            // The keyboard is not taken back from wherever the person went while the bank was read.
+            bool movedOn = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual focused
+                and not TopLevel && !confirm.IsVisualAncestorOf(focused);
             ShowStored();
+            if (!movedOn) FocusCustom(at);
         };
         cancel.Click += (_, _) =>
         {
             _confirmingDelete = null;
+            int at = CustomSlots.Children.IndexOf(confirm);
             Paint();
+            FocusCustom(at);
         };
-        return new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = Space.S,
-            Margin = new Thickness(Space.S, Space.XS),
-            Children = { delete, cancel },
-        };
+        return confirm;
     }
 
-    // -- saving ------------------------------------------------------------
+    /// <summary>Puts the keyboard on the custom preset at a place in the list, or the last one, or on New when there are none.</summary>
+    /// <remarks>Posted, as the rows just built are not laid out yet.</remarks>
+    private void FocusCustom(int at) => Dispatcher.UIThread.Post(() =>
+    {
+        var rows = CustomSlots.Children.Select(child => child.Tag).OfType<Row>().ToList();
+        Control target = rows.Count > 0 ? rows[Math.Clamp(at, 0, rows.Count - 1)].Chip : NewButton;
+        target.Focus();
+    }, DispatcherPriority.Loaded);
 
-    private static bool Same(string a, string b) =>
-        string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+    // -- saving ------------------------------------------------------------
 
     /// <summary>
     /// Saves the current curve as a new preset.
@@ -640,11 +763,10 @@ public partial class EqualiserPanel : UserControl
     /// </summary>
     /// <remarks>
     /// Anything that would refuse the save is reported while typing rather
-    /// than as an error afterwards: no free slots, a name already taken, or
-    /// the name of one of the headset's own presets. A name at the length
-    /// limit gets a note of its own. A taken name points at the Overwrite
-    /// button, since replacing that preset is the likeliest reason to type
-    /// its name.
+    /// than as an error afterwards; see <see cref="PresetStore.Check"/>. A
+    /// name at the length limit gets a note of its own. A taken name points
+    /// at the Overwrite button, since replacing that preset is the likeliest
+    /// reason to type its name.
     /// </remarks>
     private async Task<string> AskForName(string title, string suggested)
     {
@@ -654,7 +776,8 @@ public partial class EqualiserPanel : UserControl
             PlaceholderText = Strings.Get("Equaliser_NamePlaceholder"),
             MaxLength = PresetStore.MaxNameLength,
         };
-        var note = new TextBlock { Classes = { "caption", "secondary" } };
+        AutomationProperties.SetName(field, Strings.Get("Equaliser_NamePlaceholder"));
+        var note = NameNote.For(field);
         var limit = new TextBlock
         {
             Text = Strings.Format("Preset_TooLong", PresetStore.MaxNameLength),
@@ -673,36 +796,21 @@ public partial class EqualiserPanel : UserControl
         {
             if (_state is not { } state) return;
             string typed = (field.Text ?? "").Trim();
-            var taken = state.Custom.FirstOrDefault(p => Same(p.Name, typed));
-            bool factory = state.Presets.Concat(PresetStore.Factory(Bank)).Any(p => !p.Custom && Same(p.Name, typed));
-            int free = state.FreeSlots.Count;
-            limit.IsVisible = typed.Length >= PresetStore.MaxNameLength;
-
-            if (typed.Length == 0)
+            var problem = PresetStore.Check(typed, state.Presets, Bank, state.FullyRead);
+            // A name too long says so in the note itself, so the limit's own line would repeat it.
+            limit.IsVisible = typed.Length >= PresetStore.MaxNameLength && problem != PresetNameProblem.TooLong;
+            note.Text = problem switch
             {
-                note.Text = Strings.Get("Equaliser_GiveName");
-                dialog.IsPrimaryButtonEnabled = false;
-            }
-            else if (factory)
-            {
-                note.Text = Strings.Format("Equaliser_FactoryName", typed);
-                dialog.IsPrimaryButtonEnabled = false;
-            }
-            else if (taken is not null)
-            {
-                note.Text = Strings.Format("Equaliser_NameTaken", taken.Name);
-                dialog.IsPrimaryButtonEnabled = false;
-            }
-            else if (free == 0)
-            {
-                note.Text = Strings.Format("Equaliser_SlotsFull", PresetStore.CustomSlots);
-                dialog.IsPrimaryButtonEnabled = false;
-            }
-            else
-            {
-                note.Text = Strings.Format("Equaliser_FreeSlots", free, PresetStore.CustomSlots);
-                dialog.IsPrimaryButtonEnabled = true;
-            }
+                PresetNameProblem.Empty => Strings.Get("Equaliser_GiveName"),
+                PresetNameProblem.Factory => Strings.Format("Equaliser_FactoryName", typed),
+                PresetNameProblem.Taken => Strings.Format("Equaliser_NameTaken",
+                    state.Custom.First(p => Core.Presets.PresetName.Same(p.Name, typed)).Name),
+                PresetNameProblem.TooLong => Strings.Format("Preset_TooLong", PresetStore.MaxNameLength),
+                PresetNameProblem.Unread => Strings.Get("Preset_SlotsUnread"),
+                PresetNameProblem.Full => Strings.Format("Equaliser_SlotsFull", PresetStore.CustomSlots),
+                _ => Strings.Format("Equaliser_FreeSlots", state.FreeSlots.Count, PresetStore.CustomSlots),
+            };
+            dialog.IsPrimaryButtonEnabled = problem == PresetNameProblem.None;
         }
 
         field.TextChanged += (_, _) => Judge();
@@ -760,14 +868,21 @@ public partial class EqualiserPanel : UserControl
         // draw where each band was before it was moved.
         Response.Show(live, _state.Baseline?.Bands.ToArray());
 
-        bool parametric = AppServices.Presets.IsParametric(Bank);
+        bool parametric = ParametricOffered && (ParametricService.Active || _parametricWanted);
+        bool on = AppSettings.Current.ParametricOn;
         _painting = true;
         ModeBands.IsChecked = !parametric;
         ModeParametric.IsChecked = parametric;
         _painting = false;
         Curve.IsVisible = !parametric;
-        Parametric.IsVisible = parametric;
-        if (parametric) Parametric.Paint();
+        Parametric.IsVisible = parametric && on;
+        ParametricTools.IsVisible = parametric && on;
+        TakenOverNotice.IsOpen = !parametric && ParametricOffered && AppSettings.Current.ParametricTakenOver;
+        ParametricOff.IsVisible = parametric && !on;
+        if (parametric && !on) PaintParametricOff();
+        PresetsCard.IsVisible = !parametric;
+        Actions.IsVisible = !parametric;
+        PlaceEditor();
 
         bool edited = AppServices.Presets.IsEdited(Bank);
         Draft.IsVisible = _state.Baseline is null;
@@ -793,6 +908,12 @@ public partial class EqualiserPanel : UserControl
         _current = AppServices.Presets.Snapshot(Bank);
         PaintHistory();
     }
+
+    /// <summary>Says why Parametric is off; the button beside it turns it on.</summary>
+    private void PaintParametricOff() =>
+        ParametricOffText.Text = Strings.Get(Core.Presets.ParametricOff.Say(AppSettings.Current.ParametricReset) == ParametricOffSaying.ResetBySwarm
+            ? "Equaliser_ParametricResetBySwarm"
+            : "Parametric_IsOff");
 
     // -- undo and redo -----------------------------------------------------
 
@@ -866,27 +987,6 @@ public partial class EqualiserPanel : UserControl
 
     // -- compare -----------------------------------------------------------
 
-    /// <summary>Holds Compare while the button is pressed, by pointer or by Space or Enter.</summary>
-    private void WireCompare()
-    {
-        // The button handles its own presses, which is not a reason to miss one.
-        CompareButton.AddHandler(PointerPressedEvent, (_, e) =>
-        {
-            if (e.GetCurrentPoint(CompareButton).Properties.IsLeftButtonPressed) StartCompare();
-        }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        CompareButton.AddHandler(PointerReleasedEvent, (_, _) => StopCompare(), RoutingStrategies.Bubble, handledEventsToo: true);
-        CompareButton.PointerCaptureLost += (_, _) => StopCompare();
-        CompareButton.AddHandler(KeyDownEvent, (_, e) =>
-        {
-            if (e.Key is Key.Space or Key.Enter) StartCompare();
-        }, RoutingStrategies.Bubble, handledEventsToo: true);
-        CompareButton.AddHandler(KeyUpEvent, (_, e) =>
-        {
-            if (e.Key is Key.Space or Key.Enter) StopCompare();
-        }, RoutingStrategies.Bubble, handledEventsToo: true);
-        CompareButton.LostFocus += (_, _) => StopCompare();
-    }
-
     private async void StartCompare()
     {
         if (_comparing || _state is null) return;
@@ -923,12 +1023,9 @@ public partial class EqualiserPanel : UserControl
     /// <summary>Dims the curve and says the headset is playing flat, or puts it back.</summary>
     private void ShowFlat(bool flat)
     {
-        bool parametric = Parametric.IsVisible;
         Response.Opacity = flat ? 0.35 : 1;
         Response.IsHitTestVisible = !flat;
-        FlatCaption.IsVisible = flat && !parametric;
-        Parametric.Flat = flat && parametric;
-        Parametric.IsHitTestVisible = !flat;
+        FlatCaption.IsVisible = flat;
     }
 
     private void PaintSlotStates(bool edited)

@@ -45,6 +45,8 @@
             <SolidColorBrush x:Key="NeapChatBrush" Color="#E6E8EC" />
             <SolidColorBrush x:Key="NeapChatTextBrush" Color="#E6E8EC" />
             <SolidColorBrush x:Key="NeapDialTrackBrush" Color="#1FFFFFFF" />
+            <!-- The track of a control that is dragged, a slider or a dial: the dial track's colour here; high contrast sets it apart. -->
+            <SolidColorBrush x:Key="NeapControlTrackBrush" Color="#1FFFFFFF" />
             <!-- A slider's thumb: white on the dark ground. -->
             <SolidColorBrush x:Key="NeapSliderThumbBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="NeapMeterUnlitBrush" Color="#12FFFFFF" />
@@ -53,14 +55,32 @@
             <SolidColorBrush x:Key="NeapToneCautionBrush" Color="#FCE100" />
             <SolidColorBrush x:Key="NeapToneNeutralBrush" Color="#8B8B8B" />
             <SolidColorBrush x:Key="NeapToneCriticalBrush" Color="#FF99A4" />
+            <!-- The parametric equaliser's ten bands, one colour each, at least 3:1 on the panel. -->
+            <SolidColorBrush x:Key="NeapBand1Brush" Color="#E5484D" />
+            <SolidColorBrush x:Key="NeapBand2Brush" Color="#F76B15" />
+            <SolidColorBrush x:Key="NeapBand3Brush" Color="#D19A00" />
+            <SolidColorBrush x:Key="NeapBand4Brush" Color="#3E9B4F" />
+            <SolidColorBrush x:Key="NeapBand5Brush" Color="#12A594" />
+            <SolidColorBrush x:Key="NeapBand6Brush" Color="#0090FF" />
+            <SolidColorBrush x:Key="NeapBand7Brush" Color="#8E4EC6" />
+            <SolidColorBrush x:Key="NeapBand8Brush" Color="#D6409F" />
+            <SolidColorBrush x:Key="NeapBand9Brush" Color="#6E6E7A" />
+            <SolidColorBrush x:Key="NeapBand10Brush" Color="#A07A3C" />
 
             <SolidColorBrush x:Key="NeapButtonBrush" Color="#1F1F23" />
             <SolidColorBrush x:Key="NeapButtonHoverBrush" Color="#27272C" />
             <SolidColorBrush x:Key="NeapButtonPressedBrush" Color="#19191C" />
             <SolidColorBrush x:Key="NeapButtonDisabledBrush" Color="#151517" />
+            <!-- A button set into an inset row: one step up from the inset, as a button on a card is from the card. -->
+            <SolidColorBrush x:Key="NeapInsetButtonBrush" Color="#27272C" />
+            <SolidColorBrush x:Key="NeapInsetButtonHoverBrush" Color="#2F2F35" />
+            <SolidColorBrush x:Key="NeapInsetButtonPressedBrush" Color="#222226" />
             <SolidColorBrush x:Key="NeapButtonStrokeBrush" Color="Transparent" />
             <SolidColorBrush x:Key="NeapButtonDisabledStrokeBrush" Color="Transparent" />
-            <SolidColorBrush x:Key="NeapFlyoutBrush" Color="#1E1E22" />
+            <SolidColorBrush x:Key="NeapFlyoutBrush" Color="#25252A" />
+            <SolidColorBrush x:Key="NeapPopupStrokeBrush" Color="#3A3A42" />
+            <!-- Over the window while work holds it: the app behind is dimmed, and the card over it keeps its own edge. -->
+            <SolidColorBrush x:Key="NeapScrimBrush" Color="#B3000000" />
             <SolidColorBrush x:Key="NeapAccentFillBrush" Color="#6D4AFF" />
             <SolidColorBrush x:Key="NeapAccentFillHoverBrush" Color="#7253FF" />
             <SolidColorBrush x:Key="NeapAccentFillPressedBrush" Color="#5C3BE6" />
@@ -93,7 +113,6 @@
             <SolidColorBrush x:Key="NeapTileOnDisabledTextBrush" Color="#B8B0E0" />
             <SolidColorBrush x:Key="NeapPresetSelectedBrush" Color="#337B61FF" />
             <SolidColorBrush x:Key="NeapPresetHoverBrush" Color="#0FFFFFFF" />
-            <SolidColorBrush x:Key="NeapCurveGapBrush" Color="#26E6E8EC" />
             <SolidColorBrush x:Key="NeapCardStrokeBrush" Color="Transparent" />
 
             <!-- The dial's knob: a flat disc, a step lighter than the panel it sits on, with a quiet edge. -->
@@ -126,6 +145,7 @@
             <SolidColorBrush x:Key="NeapChatBrush" Color="#15171C" />
             <SolidColorBrush x:Key="NeapChatTextBrush" Color="#15171C" />
             <SolidColorBrush x:Key="NeapDialTrackBrush" Color="#17000000" />
+            <SolidColorBrush x:Key="NeapControlTrackBrush" Color="#17000000" />
             <!-- A slider's thumb: the accent, since a white one would vanish on the light cards. -->
             <SolidColorBrush x:Key="NeapSliderThumbBrush" Color="#6D4AFF" />
             <SolidColorBrush x:Key="NeapMeterUnlitBrush" Color="#0F000000" />
@@ -134,14 +154,31 @@
             <SolidColorBrush x:Key="NeapToneCautionBrush" Color="#9D5D00" />
             <SolidColorBrush x:Key="NeapToneNeutralBrush" Color="#8A8A8A" />
             <SolidColorBrush x:Key="NeapToneCriticalBrush" Color="#C42B1C" />
+            <!-- The parametric equaliser's ten bands, one colour each, at least 3:1 on the panel. -->
+            <SolidColorBrush x:Key="NeapBand1Brush" Color="#DC3E42" />
+            <SolidColorBrush x:Key="NeapBand2Brush" Color="#CC4E00" />
+            <SolidColorBrush x:Key="NeapBand3Brush" Color="#9E6C00" />
+            <SolidColorBrush x:Key="NeapBand4Brush" Color="#2A7E3B" />
+            <SolidColorBrush x:Key="NeapBand5Brush" Color="#008573" />
+            <SolidColorBrush x:Key="NeapBand6Brush" Color="#0D74CE" />
+            <SolidColorBrush x:Key="NeapBand7Brush" Color="#8145B5" />
+            <SolidColorBrush x:Key="NeapBand8Brush" Color="#C2298A" />
+            <SolidColorBrush x:Key="NeapBand9Brush" Color="#60646C" />
+            <SolidColorBrush x:Key="NeapBand10Brush" Color="#A35829" />
 
             <SolidColorBrush x:Key="NeapButtonBrush" Color="#EBEBEF" />
             <SolidColorBrush x:Key="NeapButtonHoverBrush" Color="#E3E3E8" />
             <SolidColorBrush x:Key="NeapButtonPressedBrush" Color="#DADAE0" />
             <SolidColorBrush x:Key="NeapButtonDisabledBrush" Color="#F4F4F6" />
+            <!-- A button set into an inset row: one step up from the inset, as a button on a card is from the card. -->
+            <SolidColorBrush x:Key="NeapInsetButtonBrush" Color="#DCDCE2" />
+            <SolidColorBrush x:Key="NeapInsetButtonHoverBrush" Color="#D4D4DB" />
+            <SolidColorBrush x:Key="NeapInsetButtonPressedBrush" Color="#E5E5EA" />
             <SolidColorBrush x:Key="NeapButtonStrokeBrush" Color="Transparent" />
             <SolidColorBrush x:Key="NeapButtonDisabledStrokeBrush" Color="Transparent" />
             <SolidColorBrush x:Key="NeapFlyoutBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="NeapPopupStrokeBrush" Color="#D4D4DC" />
+            <SolidColorBrush x:Key="NeapScrimBrush" Color="#73000000" />
             <SolidColorBrush x:Key="NeapAccentFillBrush" Color="#6D4AFF" />
             <SolidColorBrush x:Key="NeapAccentFillHoverBrush" Color="#6340F2" />
             <SolidColorBrush x:Key="NeapAccentFillPressedBrush" Color="#5436D6" />
@@ -173,7 +210,6 @@
             <SolidColorBrush x:Key="NeapTileOnDisabledTextBrush" Color="#4A3F80" />
             <SolidColorBrush x:Key="NeapPresetSelectedBrush" Color="#1F6D4AFF" />
             <SolidColorBrush x:Key="NeapPresetHoverBrush" Color="#0A000000" />
-            <SolidColorBrush x:Key="NeapCurveGapBrush" Color="#2615171C" />
             <SolidColorBrush x:Key="NeapCardStrokeBrush" Color="Transparent" />
 
             <SolidColorBrush x:Key="NeapKnobBrush" Color="#EDEDF1" />
@@ -243,6 +279,8 @@
     <Thickness x:Key="NeapPaddingCard">16</Thickness>
     <Thickness x:Key="NeapPaddingRow">12,8</Thickness>
     <x:Double x:Key="NeapRowHeight">40</x:Double>
+    <!-- The least width of what sits beside a row's name, so stacked rows' list boxes and sliders line up. -->
+    <x:Double x:Key="NeapRowControlWidth">230</x:Double>
     <x:Double x:Key="NeapNavItemHeight">36</x:Double>
     <x:Double x:Key="NeapRowHeightTouch">48</x:Double>
     <x:Double x:Key="NeapNavItemHeightTouch">44</x:Double>
@@ -258,6 +296,10 @@
     <x:Double x:Key="NeapDialogScrollHeight">420</x:Double>
     <x:Double x:Key="NeapNoticeEdge">3</x:Double>
     <x:Double x:Key="NeapStatusDot">8</x:Double>
+    <!-- A state word with its dot, as a pill: XS above and below the caption, S at the ends. -->
+    <Thickness x:Key="NeapPaddingChip">8,4</Thickness>
+    <!-- Lines under a check box's words start where its words do: the toolkit's 20px box and the 8px after it. -->
+    <Thickness x:Key="NeapCheckIndent">28,0,0,0</Thickness>
     <!-- Sets a status dot level with the middle of the first line of body text beside it. -->
     <Thickness x:Key="NeapStatusDotLine">0,4,0,0</Thickness>
     <x:Double x:Key="NeapMenuWidth">220</x:Double>
@@ -270,13 +312,15 @@
     <x:Double x:Key="NeapDialFocusSize">196</x:Double>
     <x:Double x:Key="NeapDialSegmentWidth">8</x:Double>
     <x:Double x:Key="NeapDialPointerWidth">4</x:Double>
-    <!-- The dial as the mix card draws it, scaled down to the height of the column beside it. -->
+    <!-- The dial's size in the mix card until the card has been measured; DialSizing then sets it from the card's width. -->
     <x:Double x:Key="NeapDialShown">168</x:Double>
     <!-- How many bars each side's meter in the mix card has. -->
     <x:Int32 x:Key="NeapMixBars">32</x:Int32>
     <!-- The curves' small shapes, and the icons in a row. -->
     <CornerRadius x:Key="NeapRadiusTag">4</CornerRadius>
     <CornerRadius x:Key="NeapRadiusPill">10</CornerRadius>
+    <!-- Fully round, for pills and badges whatever their height. -->
+    <CornerRadius x:Key="NeapRadiusFull">999</CornerRadius>
     <x:Double x:Key="NeapIconRow">16</x:Double>
     <x:Double x:Key="NeapIconTile">20</x:Double>
     <x:Double x:Key="NeapTileHeadHeight">24</x:Double>

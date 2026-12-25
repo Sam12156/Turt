@@ -12,7 +12,6 @@ public partial class ControlsPage : UserControl
     public ControlsPage()
     {
         InitializeComponent();
-        Keyboard.IsVisible = AppServices.Hotkeys.Supported;
         _fixed = new()
         {
             [FixedControl.VolumeWheel] = (VolumeWheel, VolumeWheelDoes),

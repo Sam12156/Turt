@@ -1,3 +1,4 @@
+using Neap.Core.Firmware;
 using Neap.Core.Settings;
 
 namespace Neap.Core.Tests.Settings;
@@ -31,15 +32,15 @@ public class NoiseControlTests
     }
 
     [Fact]
-    public void TheCycleRunsOffThenCancellingThenTransparency()
+    public void TheCycleRunsOffThenTransparencyThenCancellingAsTheFirmwaresDoes()
     {
-        Assert.Equal(NoiseMode.Cancelling, NoiseControl.Next(NoiseMode.Off, NoiseCycle.AllThree));
-        Assert.Equal(NoiseMode.Transparency, NoiseControl.Next(NoiseMode.Cancelling, NoiseCycle.AllThree));
-        Assert.Equal(NoiseMode.Off, NoiseControl.Next(NoiseMode.Transparency, NoiseCycle.AllThree));
+        Assert.Equal(NoiseMode.Transparency, NoiseControl.Next(NoiseMode.Off, NoiseCycle.AllThree));
+        Assert.Equal(NoiseMode.Cancelling, NoiseControl.Next(NoiseMode.Transparency, NoiseCycle.AllThree));
+        Assert.Equal(NoiseMode.Off, NoiseControl.Next(NoiseMode.Cancelling, NoiseCycle.AllThree));
     }
 
     [Fact]
-    public void TheCycleSkippingOffRunsCancellingThenTransparency()
+    public void TheCycleSkippingOffRunsTransparencyAndCancelling()
     {
         Assert.Equal(NoiseMode.Transparency, NoiseControl.Next(NoiseMode.Cancelling, NoiseCycle.SkippingOff));
         Assert.Equal(NoiseMode.Cancelling, NoiseControl.Next(NoiseMode.Transparency, NoiseCycle.SkippingOff));
@@ -47,12 +48,22 @@ public class NoiseControlTests
     }
 
     [Fact]
-    public void StockFirmwareShowsTheModesInTheAppsCycle() =>
-        Assert.Equal([NoiseMode.Off, NoiseMode.Cancelling, NoiseMode.Transparency], NoiseControl.Order(headsetCycles: false));
+    public void TheModesAreShownInTheOrderTheButtonStepsThroughThem()
+    {
+        Assert.Equal([NoiseMode.Off, NoiseMode.Transparency, NoiseMode.Cancelling], NoiseControl.Order);
+        Assert.All(NoiseControl.Order.Zip(NoiseControl.Order.Skip(1)), pair => Assert.Equal(pair.Second, NoiseControl.Next(pair.First, NoiseCycle.AllThree)));
+    }
 
-    [Fact]
-    public void EditedFirmwareShowsTheModesInTheHeadsetsCycle() =>
-        Assert.Equal([NoiseMode.Off, NoiseMode.Transparency, NoiseMode.Cancelling], NoiseControl.Order(headsetCycles: true));
+    [Theory]
+    [InlineData(EditStatus.Installed, false, true)]
+    [InlineData(EditStatus.NotInstalled, true, false)]
+    [InlineData(EditStatus.DoesNotFit, true, false)]
+    [InlineData(EditStatus.Unknown, true, true)]
+    [InlineData(EditStatus.Unknown, false, false)]
+    [InlineData(EditStatus.Altered, true, true)]
+    [InlineData(EditStatus.Altered, false, false)]
+    public void TheHeadsetsCycleFollowsTheFlashAndStandsWhileItIsUnclear(EditStatus edit, bool lastKnown, bool cycles) =>
+        Assert.Equal(cycles, NoiseControl.HeadsetCyclesFor(edit, lastKnown));
 
     [Fact]
     public void NoiseCancellationRemembersTheLevelItWasUsedAt()
@@ -95,32 +106,43 @@ public class NoiseControlTests
         Assert.Empty(At(1, 80).Choose(NoiseMode.Cancelling));
 
     [Fact]
-    public void APressFromCancellingGoesOnToTransparency()
+    public void APressFromOffGoesOnToTransparency()
     {
-        var noise = At(1, 80, cycle: NoiseCycle.AllThree);
-        Assert.Equal([new SettingWrite(Level, 0), new SettingWrite(Anc, 1)], noise.Observe(0, 80));
+        var noise = At(0, 80, cycle: NoiseCycle.AllThree);
+        Assert.Equal([new SettingWrite(Level, 0)], noise.Observe(1, 80));
         Assert.Equal(NoiseMode.Transparency, noise.Mode);
     }
 
     [Fact]
-    public void APressFromTransparencyStaysOffAndPutsTheLevelBack()
+    public void APressFromTransparencyGoesOnToCancellingAtTheLevelRemembered()
     {
         var noise = At(1, 0, cycle: NoiseCycle.AllThree);
-        Assert.Equal([new SettingWrite(Level, 80)], noise.Observe(0, 0));
-        Assert.Equal(NoiseMode.Off, noise.Mode);
-    }
-
-    [Fact]
-    public void APressFromOffLandsOnCancellingWithNothingToWrite()
-    {
-        var noise = At(0, 80, cycle: NoiseCycle.AllThree);
-        Assert.Empty(noise.Observe(1, 80));
+        Assert.Equal([new SettingWrite(Level, 80), new SettingWrite(Anc, 1)], noise.Observe(0, 0));
         Assert.Equal(NoiseMode.Cancelling, noise.Mode);
     }
 
     [Fact]
-    public void APressFromOffWithTheLevelLeftAtZeroPutsItBack() =>
-        Assert.Equal([new SettingWrite(Level, 80)], At(0, 0, cycle: NoiseCycle.AllThree).Observe(1, 0));
+    public void APressFromCancellingLandsOnOffWithNothingToWrite()
+    {
+        var noise = At(1, 80, cycle: NoiseCycle.AllThree);
+        Assert.Empty(noise.Observe(0, 80));
+        Assert.Equal(NoiseMode.Off, noise.Mode);
+    }
+
+    [Fact]
+    public void APressFromOffWithTheLevelLeftAtZeroLandsOnTransparencyWithNothingToWrite() =>
+        Assert.Empty(At(0, 0, cycle: NoiseCycle.AllThree).Observe(1, 0));
+
+    [Fact]
+    public void ThreePressesComeBackToWhereTheyStarted()
+    {
+        var noise = At(0, 80, cycle: NoiseCycle.AllThree);
+        Assert.Equal([new SettingWrite(Level, 0)], noise.Observe(1, 80));
+        Assert.Equal([new SettingWrite(Level, 80), new SettingWrite(Anc, 1)], noise.Observe(0, 0));
+        Assert.Empty(noise.Observe(0, 80));
+        Assert.Equal(NoiseMode.Off, noise.Mode);
+        Assert.Equal(80, noise.Blocking);
+    }
 
     [Fact]
     public void SkippingOffAPressFromCancellingGoesOnToTransparency()
@@ -174,6 +196,27 @@ public class NoiseControlTests
         Assert.Equal(NoiseMode.Cancelling, noise.Mode);
         Assert.Empty(noise.Observe(0, 100));
         Assert.Equal(NoiseMode.Off, noise.Mode);
+    }
+
+    [Fact]
+    public void TheHeadsetsCycleTurnsTheAppsOffAndItStaysOffOnceTheEditIsGone()
+    {
+        var noise = new NoiseControl(80) { Cycle = NoiseCycle.AllThree };
+        noise.HeadsetCycles = true;
+        Assert.Equal(NoiseCycle.None, noise.Cycle);
+        noise.HeadsetCycles = false;
+        Assert.Equal(NoiseCycle.None, noise.Cycle);
+    }
+
+    [Fact]
+    public void TheAppsCycleCannotBeTurnedOnWhileTheHeadsetCycles()
+    {
+        var noise = new NoiseControl(80) { HeadsetCycles = true };
+        noise.Cycle = NoiseCycle.AllThree;
+        Assert.Equal(NoiseCycle.None, noise.Cycle);
+        noise.HeadsetCycles = false;
+        noise.Cycle = NoiseCycle.AllThree;
+        Assert.Equal(NoiseCycle.AllThree, noise.Cycle);
     }
 
     [Fact]

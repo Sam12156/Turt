@@ -1,6 +1,7 @@
 using Neap.Core;
 using Neap.Core.Audio;
 using Neap.Core.Connection;
+using Neap.Core.Mix;
 using Neap.Core.Presets;
 using Neap.Core.Profiles;
 using Neap.Core.Settings;
@@ -138,7 +139,9 @@ public sealed class ProfileService : IDisposable
             monitoring, AppServices.Presets.State(Bank.Game)?.Baseline?.Name,
             AppServices.Presets.State(Bank.Mic)?.Baseline?.Name, format, autoShutoff,
             new ModeChoice(modeFunction, AppServices.Noise.Cycle), dial,
-            ProfileGate.HoldsMix(model) && AppServices.Mix.Running ? AppServices.Mix.Mix : null), Active?.Settings, model);
+            ProfileGate.HoldsMix(model) && AppServices.Mix.Running ? AppServices.Mix.Mix : null,
+            model is { HasParametricBands: true } && ParametricService.Offered && AppSettings.Current.ParametricOn && ParametricService.Active
+                ? ParametricShape.Of(ParametricService.Shown) : null), Active?.Settings, model, AppServices.Noise.HeadsetCycles);
     }
 
     private static async Task<(BankState Game, BankState Mic)> EnsureBanks() => (
@@ -202,12 +205,26 @@ public sealed class ProfileService : IDisposable
         var missing = ProfileCheck.Missing(s, game.Presets.Select(p => p.Name).ToList(),
             mic.Presets.Select(p => p.Name).ToList());
 
-        if (s.GamePreset is { } gp && game.Presets.FirstOrDefault(p => p.Name == gp) is { } gamePreset)
+        // A profile's parametric shape is what is heard, so its ten-band
+        // preset is not chosen: that would change the gains the Parametric
+        // mode follows from other apps. Without one, Parametric is left
+        // before the preset is chosen, for the same reason.
+        var model = _headset.Model;
+        bool parametric = model is { HasParametricBands: true } && ParametricService.Offered;
+        bool shapeHeard = parametric && s.GameShape is not null && AppSettings.Current.ParametricOn;
+        if (parametric)
+        {
+            if (shapeHeard) AppServices.Parametric.Use(s.GameShape!);
+            else if (s.GameShape is not null) missing = [.. missing, Strings.Get("Profile_ParametricOff")];
+            else if (ParametricService.Active)
+                AppServices.Parametric.UseBands(AppServices.Presets.LiveBands(Bank.Game) ?? new int[BandWrites.Bands]);
+        }
+
+        if (!shapeHeard && s.GamePreset is { } gp && game.Presets.FirstOrDefault(p => p.Name == gp) is { } gamePreset)
             await AppServices.Presets.Select(Bank.Game, gamePreset);
         if (s.MicPreset is { } mp && mic.Presets.FirstOrDefault(p => p.Name == mp) is { } micPreset)
             await AppServices.Presets.Select(Bank.Mic, micPreset);
 
-        var model = _headset.Model;
         void Set(string name, int value)
         {
             if (ProfileGate.Holds(model, name)) _headset.Set(name, value);
@@ -225,7 +242,7 @@ public sealed class ProfileService : IDisposable
         Set("dial_function", s.DialFunction);
         Set("mode_button_function", s.ModeButton.Function);
         if (ProfileGate.Holds(model, "mode_button_function")) AppServices.Noise.SetCycle(s.ModeButton.Cycle);
-        if (ProfileGate.HoldsMix(model) && s.Mix is { } mix) AppServices.Mix.Apply(mix, $"profile {profile.Name}");
+        if (ProfileGate.HoldsMix(model) && s.Mix is { } mix) AppServices.Mix.Apply(mix, MixCause.Profile, profile.Name);
         await Platform.Current.Spatial.Apply(s.Spatial);
 
         AppSettings.Update(a => a.ActiveProfileId = profile.Id);
@@ -321,7 +338,7 @@ public sealed class ProfileService : IDisposable
 
     /// <summary>What a person would call an assigned app, or its process name if it was never seen running.</summary>
 #pragma warning disable CA1822
-    public string DisplayName(string app) => AppSettings.Current.AppNames.GetValueOrDefault(app, app);
+    public string DisplayName(string app) => AppSettings.Current.AppNames.GetValueOrDefault(app, Programs.Readable(app));
 #pragma warning restore CA1822
 
     /// <summary>Takes an app away from whichever profile it is assigned to.</summary>
@@ -355,7 +372,8 @@ public sealed class ProfileService : IDisposable
         s.NoiseMode, s.NoiseLevel, s.SuperhumanHearing, s.ShhPreset, s.ShhLevel,
         s.NoiseGate, s.NoiseGateThreshold, s.AiNoiseReduction, s.MicMonitoring,
         s.GamePreset, s.MicPreset, s.Spatial, s.AutoShutoff,
-        new ModeChoice(s.ModeButtonFunction, ModeButton.CycleOf(s.ModeButtonCycles, s.ModeButtonSkipsOff)), s.DialFunction, s.Mix));
+        new ModeChoice(s.ModeButtonFunction, ModeButton.CycleOf(s.ModeButtonCycles, s.ModeButtonSkipsOff)), s.DialFunction, s.Mix,
+        s.GameShape is { } shape ? new ParametricShape(shape) : null));
 
     private static AppSettings.StoredProfile ToStored(Profile profile) => new()
     {
@@ -381,5 +399,6 @@ public sealed class ProfileService : IDisposable
         ModeButtonSkipsOff = profile.Settings.ModeButton.Cycle == NoiseCycle.SkippingOff,
         DialFunction = profile.Settings.DialFunction,
         Mix = profile.Settings.Mix,
+        GameShape = profile.Settings.GameShape is { } shape ? [.. shape.Bands] : null,
     };
 }

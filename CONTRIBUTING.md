@@ -26,6 +26,12 @@ dotnet test --project tests/Neap.Core.Tests -c Release
 The same tests run on both. A few run on Linux only, such as the headset
 permission rule written by a real shell, so both are checked on every push.
 
+Avalonia's build tools report each build to Avalonia (the project's name,
+its target framework and runtime, and Avalonia's version). The build on
+GitHub turns this off; to turn it off on your own machine, set the
+environment variable `AVALONIA_TELEMETRY_OPTOUT` to `1`, as you may already
+have done for .NET's own with `DOTNET_CLI_TELEMETRY_OPTOUT`.
+
 Any warning fails the build. The build, the tests and the formatting check
 run on every push and pull request.
 
@@ -44,6 +50,22 @@ resource file, and the contrast of its colours in the dark and light themes.
 When you learn something new about the protocol, add a test that would have
 caught the old mistake.
 
+## Building the app
+
+One app, drawn the same on both systems (Avalonia):
+
+```
+dotnet publish src/Neap.Desktop -c Release -r win-x64 -f net10.0-windows10.0.19041.0 --self-contained
+dotnet publish src/Neap.Desktop -c Release -r linux-x64 -f net10.0 --self-contained
+```
+
+Run `Neap.Desktop.exe` (Windows) or `Neap.Desktop` (Linux) from the `publish`
+folder. A release renames the Windows file `Neap.exe`, which the updater in
+every installed copy looks for. You need the .NET 10 SDK to build, but not to
+run the result. The Windows build can only be made on Windows; the Linux one
+builds on either. To make the Linux AppImage from a Linux publish folder, see
+`packaging/linux/build-appimage.sh`.
+
 ## Testing the screens without the headset
 
 `--pretend` runs the app against a pretend headset: nothing reaches the
@@ -54,25 +76,90 @@ every screen through UI Automation, checks each command sent against the
 registry, and takes screenshots. It comes to the front as it changes page,
 so run it while nobody is using the machine. Add `-Theme Light` or
 `-Theme Dark` to see every screen in that theme without changing Windows'
-own.
+own, and `-Only Equaliser,ChatWheel` to run just those sections.
+
+`tools\check.ps1` builds, tests, checks formatting and publishes in one
+step, and `tools\ui\snap.ps1 -Page equaliser` draws one page in every theme
+into `TestResults\ui\snap`.
 
 To look at a screen while somebody works, launch it on that screen instead:
 `Neap.exe --pretend --behind --page audio` opens behind every window and
 never comes forward. The tags are `home`, `audio`, `mic`, `controls`,
-`device` and `settings`. Add `--parametric` to open the game equaliser in
-parametric mode with every adjustment in use.
+`device` and `settings`. Add `--parametric` with `--wired` to open the
+Stealth Pro II's game equaliser in its parametric mode, turned on.
+
+## The probe
+
+`Neap.Probe` is a console harness that talks to the headset without a
+UI, on Windows or Linux. It is how the protocol was worked out and it is still
+the fastest way to see what the hardware is actually saying:
+
+```
+dotnet run --project src/Neap.Probe -c Release -- read
+```
+
+`devices`, `read`, `named`, `registry`, `presets`, `transmitters`, `json`,
+`watch`, `diff`, `audio` and `route` are the ones worth knowing — `route`
+says where Windows sends sound and takes the microphone from, for each of its
+roles, and which of the headset's devices is carrying sound right now. The
+ones that ask Windows about sound (`audio`, `route`, `hear`, `formats` and a
+few more) run only on Windows; on Linux, `sound` asks the sound server in
+their place, and most of the others run on both.
+
+A few more matter when something is not behaving:
+
+- `raw [seconds] [usage page]` prints every report as it arrives, decoded or
+  not, and does not require the device to answer a command first. It listens
+  for what the device pushes and asks for what it answers, and labels which
+  path saw each report — a path that cannot see anything says so rather than
+  going quiet. Usage page `000c` is where the volume wheel pushes its clicks;
+  the chat wheel reports on the settings channel, through whichever
+  transmitter is carrying the headset's controls.
+- `who` asks every transmitter plugged in, separately, which one is carrying
+  the headset's controls. With two plugged in, the answer is not always the
+  one playing the sound.
+- `hear <output>` plays a soft beep on one output every three seconds and
+  prints each of the headset's microphones' levels, second by second. It is
+  for what a default device cannot tell you: whether a device reaches the
+  headset at all, and which microphone actually hears you.
+- `decode <file.pcap>` reads a USBPcap recording of Swarm II driving the
+  headset and prints every command and reply, naming the ones in the
+  registry. This is how anything new gets learned — the registry was built
+  by watching the vendor's app. Capture with `tools/capture.ps1`.
+
+## Safety
+
+Read-first. The client writes nothing unless it is made with writes allowed,
+and even then it sends only settings in the confirmed registry, within their
+confirmed ranges. The one write known to cause harm, a transmitter slot's
+base address, is refused outright. The firmware edits, not yet released,
+write the headset's flash only in download mode, saving each section first.
 
 ## Working with the hardware
 
 - **One process at a time.** Only one program can usefully hold the
   headset's control channel. Close Swarm II and this app before using the
-  probe.
+  probe. Any other tool reading the control channel takes replies meant for
+  Neap, so stop Neap before using one, or log from inside Neap.
 - **Prove which device you are talking to.** A transmitter answers questions
   about a headset it can no longer reach, with stale values. The probe's `who`
   command asks each one separately.
+- **A repeated report is not a new answer.** A transmitter read before it has
+  anything new hands back its last report again. Count a reply once, and on
+  Linux go by a report's length byte, not by what is left in its buffer.
+- **A transmitter can stop answering until it is replugged.** One plugged in
+  with nothing reading it, or suspended by the system, can give only empty
+  reports. A reset sometimes brings it back; unplugging it and plugging it
+  back in with Neap already running always has so far.
 - **Never write a transmitter slot's base address** (0x400, 0x420, 0x440,
   0x460). Writing one once left a headset selected onto the wrong
   transmitter. See FINDINGS.md.
+- **Anything the headset keeps is a risk.** A setting written through the
+  registry is put back by writing the old value. A stored setting written
+  beneath the protocol (FINDINGS.md, *The firmware layer*), the loudness
+  boost's level among them, survives a restart, and a firmware edit can stop
+  the headset starting at all: one did. Back up first, know how to put it
+  back, and ask the headset's owner before trying either.
 
 ## Performance budgets
 
@@ -153,12 +240,14 @@ in front, signing out and updating from an installed copy stay by hand.
    purple.
 6. **Noise control.** Choose each mode on Audio and hear it change. Set
    Blocking to something other than full, then go to transparency and back:
-   noise cancellation returns at that level. Choose the Mode button's cycle
-   on Controls and press it six times, pausing on each: noise cancellation,
-   transparency, off, twice over, with only a moment of off on the way into
-   transparency. From off, the press lands on noise cancellation with no
-   transparency first. Close Neap: the button turns noise cancellation on
-   and off.
+   noise cancellation returns at that level. On factory firmware, choose the
+   Mode button's cycle on Controls and press it six times from off, pausing
+   on each: transparency, noise cancellation, off, twice over, with only a
+   moment of noise cancellation on the way into transparency and a moment of
+   off on the way into noise cancellation. Close Neap: the button turns
+   noise cancellation on and off. With the firmware's cycle on the headset,
+   press six times with Neap open and again with it closed: the same three
+   steps with a tone for each, and Neap shows each as it happens.
 7. **Spare battery.** With the headset on the Charging Dock and the Device
    page open, take the spare out of the dock's slot: the dock's panel says
    *Empty* within a couple of seconds. Put it back: it shows the charge the
@@ -168,7 +257,11 @@ in front, signing out and updating from an installed copy stay by hand.
    says Neap is not allowed to use the headset, with no "switch it on" cards.
    **Allow access** asks for the password once, installs the rule, and the
    headset appears without replugging. Where the system has no password
-   prompt, the button copies the command to run.
+   prompt, the button copies the command to run. With an older rule
+   installed, Neap offers the current one. With the transmitter plugged in
+   long before Neap starts, Neap connects, or, if its one restart brings
+   nothing back, Home asks for the transmitter to be unplugged and plugged
+   back in, and the headset appears once it is.
 9. **Shortcuts.** With the switch on, and a game or any program in front, the
    three keys move the mix (Linux: an X program; a native Wayland one is out
    of reach). A key another program holds shows its trouble beside it.

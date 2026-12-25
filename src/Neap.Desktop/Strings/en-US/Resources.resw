@@ -57,6 +57,12 @@
   <data name="Main_NavSettings.AccessKey" xml:space="preserve">
     <value>S</value>
   </data>
+  <data name="Main_Places.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Pages</value>
+  </data>
+  <data name="Main_Foot.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Settings</value>
+  </data>
   <data name="Main_TrayOpen" xml:space="preserve">
     <value>Open Turt</value>
   </data>
@@ -81,6 +87,12 @@
   </data>
   <data name="Mini_SpatialChoices" xml:space="preserve">
     <value>Spatial sound choices</value>
+  </data>
+  <data name="Mini_HearingChoices" xml:space="preserve">
+    <value>Superhuman Hearing sounds</value>
+  </data>
+  <data name="Mini_Hearing.Header" xml:space="preserve">
+    <value>Superhuman Hearing</value>
   </data>
   <data name="Mini_Equaliser.Header" xml:space="preserve">
     <value>Equaliser</value>
@@ -117,18 +129,6 @@
   </data>
   <data name="Equaliser_OverwriteYes.Content" xml:space="preserve">
     <value>Replace</value>
-  </data>
-  <data name="Equaliser_ParametricStartsFlat" xml:space="preserve">
-    <value>Parametric starts from a flat curve, so what you hear changes now.</value>
-  </data>
-  <data name="Equaliser_ParametricReopens" xml:space="preserve">
-    <value>Parametric goes back to this preset as saved, so what you hear changes now.</value>
-  </data>
-  <data name="Equaliser_ParametricYes.Content" xml:space="preserve">
-    <value>Switch</value>
-  </data>
-  <data name="Equaliser_ParametricNo.Content" xml:space="preserve">
-    <value>Cancel</value>
   </data>
   <data name="Equaliser_OverwriteNo.Content" xml:space="preserve">
     <value>Cancel</value>
@@ -178,14 +178,41 @@
   <data name="Mix_Chat.Text" xml:space="preserve">
     <value>Chat</value>
   </data>
-  <data name="Mix_KeysLink.Content" xml:space="preserve">
-    <value>Keyboard shortcuts</value>
-  </data>
   <data name="Mix_KeysCard.Description" xml:space="preserve">
     <value>Move the mix or open the mini panel while you play.</value>
   </data>
+  <data name="Mix_KeysNeedChatApp" xml:space="preserve">
+    <value>They work once a chat app is chosen on this card.</value>
+    <comment>Under the keyboard shortcuts switch, while it is on and no chat app is chosen on Home's Game and chat card.</comment>
+  </data>
+  <data name="Mix_KeyInUseTitle" xml:space="preserve">
+    <value>Already in use</value>
+  </data>
+  <data name="Mix_KeyInUse" xml:space="preserve">
+    <value>{0} uses this. Pick another.</value>
+    <comment>{0} is the other shortcut's name, such as Toward game.</comment>
+  </data>
   <data name="Mix_KeysCard.Header" xml:space="preserve">
     <value>Keyboard shortcuts</value>
+  </data>
+  <data name="Mix_Settings.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mix settings</value>
+  </data>
+  <data name="Mix_SettingsText.Text" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="MixOverlay_Name" xml:space="preserve">
+    <value>Game and chat mix</value>
+  </data>
+  <data name="MixOverlay_Card.Header" xml:space="preserve">
+    <value>Show the mix as it moves</value>
+  </data>
+  <data name="MixOverlay_Card.Description" xml:space="preserve">
+    <value>A bar at the foot of the main screen, kept off full-screen games.</value>
+    <comment>Under the switch that shows the game and chat mix on screen as the chat wheel or a shortcut moves it.</comment>
+  </data>
+  <data name="Mix_KeysOnWayland" xml:space="preserve">
+    <value>On Wayland, these work only while an X11 program is in front, as most games are.</value>
   </data>
   <data name="Mix_GameRow.Header" xml:space="preserve">
     <value>Toward game</value>
@@ -224,7 +251,7 @@
     <value>Master volume</value>
   </data>
   <data name="Audio_LoudnessBoost.Header" xml:space="preserve">
-    <value>Loudness boost</value>
+    <value>Pre-gain</value>
   </data>
   <data name="Audio_HeadsetSection.What" xml:space="preserve">
     <value>Noise cancellation and Superhuman Hearing</value>
@@ -259,11 +286,8 @@
   <data name="Controls_OnHeadsetHeading.Text" xml:space="preserve">
     <value>Assignable controls</value>
   </data>
-  <data name="Controls_KeyboardHeading.Text" xml:space="preserve">
-    <value>On your keyboard</value>
-  </data>
   <data name="Controls_ModeButton.Description" xml:space="preserve">
-    <value>The button beside the power switch.</value>
+    <value>The button above the volume dial.</value>
   </data>
   <data name="Controls_ModeButton.Title" xml:space="preserve">
     <value>Mode button</value>
@@ -338,7 +362,7 @@
     <value>Device</value>
   </data>
   <data name="Device_Section.What" xml:space="preserve">
-    <value>The audio format, power, firmware, serial number and everything the headset reports</value>
+    <value>Audio format, power, firmware and everything the headset reports</value>
   </data>
   <data name="Device_PowerHeading.Text" xml:space="preserve">
     <value>Power</value>
@@ -544,6 +568,12 @@
   <data name="Settings_LookFrosty.Content" xml:space="preserve">
     <value>Frosty glass</value>
   </data>
+  <data name="Settings_MiniTiles.Header" xml:space="preserve">
+    <value>Controls in the mini panel</value>
+  </data>
+  <data name="Settings_MiniTiles.Description" xml:space="preserve">
+    <value>The mix is always there. Choose which of the others to show.</value>
+  </data>
   <data name="Settings_StartMinimised" xml:space="preserve">
     <value>Starts minimised, as this desktop has no notification area.</value>
   </data>
@@ -619,32 +649,52 @@
   <data name="State_MixWithKeys" xml:space="preserve">
     <value>Use the dial, or {0} and {1}.</value>
   </data>
+  <data name="State_MixWithKey" xml:space="preserve">
+    <value>Use the dial, or {0}.</value>
+    <comment>{0} is the one mix shortcut that works, such as Ctrl + Alt + Page Up; the other could not be taken.</comment>
+  </data>
   <data name="State_MixKeysInSettings" xml:space="preserve">
-    <value>Use the dial or keyboard shortcuts.</value>
+    <value>Use the dial, or turn on keyboard shortcuts with Settings on the Game and chat card.</value>
+    <comment>When the chat wheel can't move the mix and the keyboard shortcuts are off. Settings is the button on Home's Game and chat card.</comment>
+  </data>
+  <data name="Quick_BandsHeading" xml:space="preserve">
+    <value>Bands</value>
+  </data>
+  <data name="Quick_ParametricHeading" xml:space="preserve">
+    <value>Parametric</value>
+  </data>
+  <data name="Quick_NoParametricPresets" xml:space="preserve">
+    <value>No saved parametric presets</value>
+  </data>
+  <data name="Mini_Profile" xml:space="preserve">
+    <value>Profile</value>
   </data>
   <data name="Routing_OpenSoundSettings" xml:space="preserve">
     <value>Open Sound settings</value>
   </data>
+  <data name="Routing_ChooseForMe" xml:space="preserve">
+    <value>Choose for me</value>
+  </data>
   <data name="Routing_TitleSound" xml:space="preserve">
-    <value>Your system is playing to the {0}</value>
+    <value>Sound is set to the {0}</value>
   </data>
   <data name="Routing_TitleCalls" xml:space="preserve">
-    <value>Your system is sending calls to the {0}</value>
+    <value>Calls are set to the {0}</value>
   </data>
   <data name="Routing_TitleMicrophone" xml:space="preserve">
-    <value>Your system is using the {0}'s microphone</value>
+    <value>The microphone is set to the {0}</value>
   </data>
   <data name="Routing_TitleSoundCalls" xml:space="preserve">
-    <value>Your system is sending sound and calls to the {0}</value>
+    <value>Sound and calls are set to the {0}</value>
   </data>
   <data name="Routing_TitleSoundMicrophone" xml:space="preserve">
-    <value>Your system is sending sound and the microphone to the {0}</value>
+    <value>Sound and the microphone are set to the {0}</value>
   </data>
   <data name="Routing_TitleCallsMicrophone" xml:space="preserve">
-    <value>Your system is sending calls and the microphone to the {0}</value>
+    <value>Calls and the microphone are set to the {0}</value>
   </data>
   <data name="Routing_TitleAll" xml:space="preserve">
-    <value>Your system is sending sound, calls and the microphone to the {0}</value>
+    <value>Sound, calls and the microphone are set to the {0}</value>
   </data>
   <data name="Routing_Choose" xml:space="preserve">
     <value>In Sound settings, choose {0}.</value>
@@ -665,13 +715,13 @@
     <value>"{0}" for communications</value>
   </data>
   <data name="Routing_CableBoth" xml:space="preserve">
-    <value>Your headset is plugged in with its cable. It plays one source at a time, and sends your voice only over the cable.</value>
+    <value>On the cable, your headset plays and sends sound only over the cable.</value>
   </data>
   <data name="Routing_CableSound" xml:space="preserve">
-    <value>Your headset is plugged in with its cable and plays one source at a time, so sound sent to the {0} and to the cable won't play together.</value>
+    <value>On the cable, your headset plays only what is sent to the cable, not to the {0}.</value>
   </data>
   <data name="Routing_CableMicrophone" xml:space="preserve">
-    <value>Your headset is plugged in with its cable and sends your voice only over it, so nobody will hear you.</value>
+    <value>On the cable, your headset sends your voice only over the cable.</value>
   </data>
   <data name="Routing_On" xml:space="preserve">
     <value>Your headset is on the {0}.</value>
@@ -685,11 +735,14 @@
   <data name="Routing_OnUnheard" xml:space="preserve">
     <value>Your headset is on the {0}, so nobody will hear you.</value>
   </data>
+  <data name="Routing_PressOrChooseForMe" xml:space="preserve">
+    <value>Press CrossPlay to switch to the {0}, or Choose for me to stay on the {1}.</value>
+  </data>
   <data name="Routing_OnUnplugged" xml:space="preserve">
-    <value>Your headset is on the {0}, which isn't plugged in. Press CrossPlay on the headset to switch it to the {1}.</value>
+    <value>Your headset is on the {0}, which isn't plugged in. Press CrossPlay to switch to the {1}.</value>
   </data>
   <data name="Routing_PressOrChoose" xml:space="preserve">
-    <value>Press CrossPlay on the headset to switch it to the {0}, or to stay on the {1}, choose {2} in Sound settings.</value>
+    <value>Press CrossPlay to switch to the {0}, or choose {2} in Sound settings to stay on the {1}.</value>
   </data>
   <data name="List_Separator" xml:space="preserve">
     <value>, </value>
@@ -787,11 +840,17 @@
   <data name="Preset_Full" xml:space="preserve">
     <value>All {0} slots are used. Delete one first.</value>
   </data>
+  <data name="Preset_SlotsUnread" xml:space="preserve">
+    <value>Couldn't read every preset slot, so a new preset can't be saved. Try again.</value>
+  </data>
   <data name="Preset_Missing" xml:space="preserve">
     <value>There's no custom preset called {0}.</value>
   </data>
   <data name="Preset_Unreadable" xml:space="preserve">
     <value>Couldn't read the current equaliser. Try again.</value>
+  </data>
+  <data name="Preset_NotTaken" xml:space="preserve">
+    <value>The headset didn't take the change. Check it's connected, then try again.</value>
   </data>
   <data name="Preset_SignatureSound" xml:space="preserve">
     <value>Signature Sound</value>
@@ -831,6 +890,10 @@
   </data>
   <data name="Profile_Edited" xml:space="preserve">
     <value>Edited</value>
+  </data>
+  <data name="Profile_StatusEdited" xml:space="preserve">
+    <value>{0}, edited</value>
+    <comment>What a screen reader says for the profile in use once it has been changed. {0} is the profile's name.</comment>
   </data>
   <data name="Profile_InUse" xml:space="preserve">
     <value>In use</value>
@@ -921,6 +984,10 @@
   </data>
   <data name="Profile_Waiting" xml:space="preserve">
     <value>Waiting to switch to {0}</value>
+  </data>
+  <data name="Profile_TipWaiting" xml:space="preserve">
+    <value>{0}. {1}</value>
+    <comment>The profile button's tooltip in the folded menu. {0} is the profile's name; {1} says which profile is waiting to switch.</comment>
   </data>
   <data name="Profile_NoApps" xml:space="preserve">
     <value>Not assigned to any app</value>
@@ -1052,7 +1119,7 @@
     <value>Allow access</value>
   </data>
   <data name="Access_Manual" xml:space="preserve">
-    <value>Your system keeps the headset's controls to itself until it is told otherwise, and cannot ask for your password from here. Copy the command, run it in a terminal, then unplug the headset's transmitter and plug it in again.</value>
+    <value>Your system can't ask for your password here. Copy the command, run it in a terminal to allow access, then unplug the transmitter and plug it back in.</value>
   </data>
   <data name="Access_UpdateTitle" xml:space="preserve">
     <value>Turt's access to the headset needs updating</value>
@@ -1064,13 +1131,13 @@
     <value>Update access</value>
   </data>
   <data name="Access_UpdateManual" xml:space="preserve">
-    <value>The transmitter has stopped answering. The newer access rule keeps it from being put to sleep, and your system cannot ask for your password from here. Copy the command, run it in a terminal, then unplug the headset's transmitter and plug it in again.</value>
+    <value>The transmitter has stopped answering. Your system can't ask for your password here: copy the command, run it in a terminal to update access, then unplug the transmitter and plug it back in.</value>
   </data>
   <data name="Access_Copy" xml:space="preserve">
     <value>Copy the command</value>
   </data>
   <data name="Access_Failed" xml:space="preserve">
-    <value>That did not work: {0} Copy the command and run it in a terminal instead, then unplug the headset's transmitter and plug it in again.</value>
+    <value>That did not work: {0} Copy the command and run it in a terminal instead, then unplug the transmitter and plug it back in.</value>
   </data>
   <data name="Section_WhyOff" xml:space="preserve">
     <value>Switch the headset on to change these.</value>
@@ -1079,7 +1146,7 @@
     <value>Switch the headset off and on to change these.</value>
   </data>
   <data name="Mix_Playing" xml:space="preserve">
-    <value>{0} is playing</value>
+    <value>Playing</value>
   </data>
   <data name="Mix_NothingPlaying.Title" xml:space="preserve">
     <value>Nothing is playing to the headset yet</value>
@@ -1116,6 +1183,14 @@
   </data>
   <data name="Mix_KeyName" xml:space="preserve">
     <value>{0}: {1}</value>
+  </data>
+  <data name="Text_TwoSentences" xml:space="preserve">
+    <value>{0} {1}</value>
+    <comment>Two whole sentences shown one after the other.</comment>
+  </data>
+  <data name="Text_ThreeSentences" xml:space="preserve">
+    <value>{0} {1} {2}</value>
+    <comment>Three whole sentences shown one after the other.</comment>
   </data>
   <data name="Volume_Name" xml:space="preserve">
     <value>Volume</value>
@@ -1160,8 +1235,8 @@
   <data name="LoudnessBoost_Level" xml:space="preserve">
     <value>Headset level: {0} dB</value>
   </data>
-  <data name="LoudnessBoost_Caution" xml:space="preserve">
-    <value>Turn it up slowly to protect your hearing.</value>
+  <data name="LoudnessBoost_About" xml:space="preserve">
+    <value>The level the headset applies before its equaliser.</value>
   </data>
   <data name="Equaliser_Open" xml:space="preserve">
     <value>Open</value>
@@ -1177,9 +1252,6 @@
   </data>
   <data name="Volume_MuteTip" xml:space="preserve">
     <value>Mutes the headset. Turning the volume wheel unmutes it.</value>
-  </data>
-  <data name="Quick_PresetList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Equaliser presets</value>
   </data>
   <data name="Mic_Live" xml:space="preserve">
     <value>On</value>
@@ -1207,9 +1279,6 @@
   </data>
   <data name="Quick_PresetUnsaved" xml:space="preserve">
     <value>Custom curve</value>
-  </data>
-  <data name="Quick_Parametric" xml:space="preserve">
-    <value>Parametric</value>
   </data>
   <data name="Quick_PresetParametric" xml:space="preserve">
     <value>{0}, parametric</value>
@@ -1592,7 +1661,8 @@
     <value>Strength</value>
   </data>
   <data name="Mode_NoiseCycle" xml:space="preserve">
-    <value>Noise cancellation: cancelling, transparency and off</value>
+    <value>Noise cancellation: off, transparency and cancelling</value>
+    <comment>The Mode button's three-step cycle, in the order it steps, whether Neap or the headset's firmware runs it.</comment>
   </data>
   <data name="Mode_NoiseCycleSkipsOff" xml:space="preserve">
     <value>Noise cancellation: cancelling and transparency</value>
@@ -1600,21 +1670,13 @@
   <data name="Mode_NoiseCycleNeedsApp" xml:space="preserve">
     <value>Works while Turt is running. Otherwise the button turns noise cancellation on and off.</value>
   </data>
-  <data name="Mode_Firmware" xml:space="preserve">
-    <value>Headset firmware</value>
-    <comment>Whether the headset's firmware is as it shipped or edited to run the noise cycle itself.</comment>
+  <data name="Mode_FirmwareCycle" xml:space="preserve">
+    <value>With a firmware edit, the button steps through off, transparency and cancelling without Turt.</value>
+    <comment>Under the Mode button's jobs, beside whether that edit is installed on the headset.</comment>
   </data>
-  <data name="Mode_FirmwareStock" xml:space="preserve">
-    <value>Stock</value>
-    <comment>The firmware the headset shipped with.</comment>
-  </data>
-  <data name="Mode_FirmwareEdited" xml:space="preserve">
-    <value>Edited</value>
-    <comment>Firmware edited so the Mode button steps through off, transparency and noise cancellation by itself.</comment>
-  </data>
-  <data name="Mode_NoiseCycleFirmware" xml:space="preserve">
-    <value>Noise cancellation: off, transparency and cancelling</value>
-    <comment>What the Mode button does on edited firmware, in the order it steps.</comment>
+  <data name="Mode_OpenFirmware" xml:space="preserve">
+    <value>Open Firmware page</value>
+    <comment>A button that opens the page named Firmware.</comment>
   </data>
   <data name="Equaliser_Mode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Shape the sound by</value>
@@ -1624,57 +1686,6 @@
   </data>
   <data name="Equaliser_ModeParametric.Content" xml:space="preserve">
     <value>Parametric</value>
-  </data>
-  <data name="Parametric_Asked.Text" xml:space="preserve">
-    <value>Your curve</value>
-  </data>
-  <data name="Parametric_Gap.Text" xml:space="preserve">
-    <value>Out of reach</value>
-  </data>
-  <data name="Parametric_Heard.Text" xml:space="preserve">
-    <value>What you'll hear</value>
-  </data>
-  <data name="Parametric_Miss.Text" xml:space="preserve">
-    <value>The headset can't match this exactly. The solid line is what you'll hear.</value>
-  </data>
-  <data name="Parametric_Add.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Add an adjustment</value>
-  </data>
-  <data name="Parametric_AddLabel.Text" xml:space="preserve">
-    <value>Add</value>
-  </data>
-  <data name="Parametric_Empty.Text" xml:space="preserve">
-    <value>Add an adjustment to shape the sound.</value>
-  </data>
-  <data name="Parametric_Frequency.Text" xml:space="preserve">
-    <value>Frequency</value>
-  </data>
-  <data name="Parametric_FrequencySlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Frequency</value>
-  </data>
-  <data name="Parametric_FrequencyField.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Frequency, typed</value>
-  </data>
-  <data name="Parametric_Gain.Text" xml:space="preserve">
-    <value>Gain</value>
-  </data>
-  <data name="Parametric_GainSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Gain in decibels</value>
-  </data>
-  <data name="Parametric_Width.Text" xml:space="preserve">
-    <value>Width</value>
-  </data>
-  <data name="Parametric_WidthSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Width in octaves</value>
-  </data>
-  <data name="Parametric_Narrowest.Text" xml:space="preserve">
-    <value>Narrowest possible</value>
-  </data>
-  <data name="Parametric_Wide.Text" xml:space="preserve">
-    <value>Wide</value>
-  </data>
-  <data name="Parametric_SentExpander.Header" xml:space="preserve">
-    <value>Sent to the headset</value>
   </data>
   <data name="Tone_Title.Header" xml:space="preserve">
     <value>Test tone</value>
@@ -1687,18 +1698,6 @@
   </data>
   <data name="Parametric_Decibels" xml:space="preserve">
     <value>{0} dB</value>
-  </data>
-  <data name="Parametric_Octaves" xml:space="preserve">
-    <value>{0} octaves</value>
-  </data>
-  <data name="Parametric_Chip" xml:space="preserve">
-    <value>{0} · {1}</value>
-  </data>
-  <data name="Parametric_ChipName" xml:space="preserve">
-    <value>Adjustment {0}, {1}</value>
-  </data>
-  <data name="Parametric_RemoveNamed" xml:space="preserve">
-    <value>Remove adjustment {0}</value>
   </data>
   <data name="Tone_Sweep" xml:space="preserve">
     <value>Sweep</value>
@@ -1729,9 +1728,6 @@
   </data>
   <data name="Tone_BoostLabel.Text" xml:space="preserve">
     <value>Boost here</value>
-  </data>
-  <data name="Tone_HowTo.Text" xml:space="preserve">
-    <value>Slide through the tones. Cut where one jumps out, boost where one fades.</value>
   </data>
   <data name="Tone_CouldNotPlay" xml:space="preserve">
     <value>The test tone can't play: {0}</value>
@@ -1859,16 +1855,13 @@
     <value>Activate the headset's licence in the Dolby Access app, then choose Dolby Atmos again. The licence needs the headset's Dolby Atmos driver, which Swarm II installs.</value>
   </data>
   <data name="Spatial_DolbyEqualizerNote" xml:space="preserve">
-    <value>Turn off the equaliser in the Dolby Access app, so it doesn't double up with the headset's own.</value>
+    <value>The Dolby Access app has its own equaliser, which applies on top of the headset's.</value>
   </data>
   <data name="State_MixWithDial" xml:space="preserve">
     <value>Use the dial.</value>
   </data>
   <data name="Equaliser_Compare.Content" xml:space="preserve">
     <value>Compare</value>
-  </data>
-  <data name="Equaliser_Compare.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Hold to hear it flat</value>
   </data>
   <data name="Equaliser_Flat.Text" xml:space="preserve">
     <value>Hearing it flat</value>
@@ -1897,15 +1890,6 @@
   <data name="Equaliser_CurveHelp" xml:space="preserve">
     <value>Left and Right choose a band. Up and Down change it.</value>
   </data>
-  <data name="Parametric_CurveName" xml:space="preserve">
-    <value>Adjustments curve</value>
-  </data>
-  <data name="Parametric_CurveHelp" xml:space="preserve">
-    <value>Up and Down change the gain. Left and Right change the frequency.</value>
-  </data>
-  <data name="Parametric_Bubble" xml:space="preserve">
-    <value>{0}, {1} dB</value>
-  </data>
   <data name="Main_NavFirmware.Content" xml:space="preserve">
     <value>Firmware</value>
   </data>
@@ -1919,25 +1903,29 @@
     <value>Firmware edits</value>
   </data>
   <data name="Settings_FirmwareEdits.Description" xml:space="preserve">
-    <value>Adds a Firmware page for installing edits made for your headset. An edit can stop the headset starting.</value>
+    <value>Adds the Firmware page, for changing how the headset works.</value>
   </data>
   <data name="Firmware_Title.Text" xml:space="preserve">
     <value>Firmware</value>
   </data>
   <data name="Firmware_Intro.Text" xml:space="preserve">
-    <value>Edits change your headset's firmware. Turt backs up each section before writing it, and the headset puts stock back itself if a write doesn't verify. An edit can still stop the headset starting, and Turtle Beach can't help with an edited headset.</value>
+    <value>Edits change your headset's firmware. Turt backs it up before every change and checks the result. Remove the edits before you contact Turtle Beach; a Swarm II update removes them too.</value>
+  </data>
+  <data name="Firmware_StepState" xml:space="preserve">
+    <value>{0}: {1}</value>
+    <comment>A step of a firmware change as a screen reader says it. {0} is the step; {1} is how far it has got.</comment>
   </data>
   <data name="Firmware_CannotWrite.Title" xml:space="preserve">
-    <value>This version of Turt can't install edits yet</value>
+    <value>Turt can't edit this headset's firmware</value>
   </data>
   <data name="Firmware_CannotWrite.Message" xml:space="preserve">
-    <value>It shows which edits fit your headset. Installing and removing them works in pretend mode only for now.</value>
+    <value>You can see which edits fit it and whether they're installed.</value>
   </data>
   <data name="Firmware_EditsHeading.Text" xml:space="preserve">
-    <value>Edits for this headset</value>
+    <value>Edits</value>
   </data>
   <data name="Firmware_NoEdits.Text" xml:space="preserve">
-    <value>There are no edits for this headset.</value>
+    <value>No edits for this headset.</value>
   </data>
   <data name="Firmware_BackupsHeading.Text" xml:space="preserve">
     <value>Backups</value>
@@ -1949,16 +1937,16 @@
     <value>Done</value>
   </data>
   <data name="Firmware_StepFailed" xml:space="preserve">
-    <value>Failed</value>
+    <value>Didn't finish</value>
   </data>
   <data name="Firmware_StepSkipped" xml:space="preserve">
-    <value>Not run</value>
+    <value>Skipped</value>
   </data>
   <data name="Firmware_StepWaiting" xml:space="preserve">
     <value>Waiting</value>
   </data>
   <data name="Firmware_StepWorking" xml:space="preserve">
-    <value>Working</value>
+    <value>Working…</value>
   </data>
   <data name="Firmware_StepCheck" xml:space="preserve">
     <value>Check the headset</value>
@@ -1967,27 +1955,24 @@
     <value>Back up</value>
   </data>
   <data name="Firmware_StepWrite" xml:space="preserve">
-    <value>Write</value>
-  </data>
-  <data name="Firmware_StepConfirm" xml:space="preserve">
-    <value>Confirm</value>
+    <value>Write and check</value>
   </data>
   <data name="Firmware_Restore" xml:space="preserve">
     <value>Restore</value>
   </data>
   <data name="Firmware_RestoreName" xml:space="preserve">
     <value>Restore {0}</value>
-    <comment>{0} says when the backup was made, for which edit and from which firmware.</comment>
+    <comment>{0} says which edit's section the backup holds and when it was saved.</comment>
   </data>
   <data name="Firmware_RestoreTitle" xml:space="preserve">
     <value>Restore this backup?</value>
   </data>
   <data name="Firmware_NoiseCycle" xml:space="preserve">
-    <value>Noise cycle</value>
+    <value>Noise cancellation on the Mode button</value>
     <comment>The name of a firmware edit.</comment>
   </data>
   <data name="Firmware_NoiseCycleDescription" xml:space="preserve">
-    <value>The Mode button steps through off, transparency and noise cancellation by itself, with a tone for each.</value>
+    <value>Press Mode to block the room, hear it or neither, even with Turt closed.</value>
   </data>
   <data name="Firmware_Installed" xml:space="preserve">
     <value>Installed</value>
@@ -1996,24 +1981,43 @@
     <value>Not installed</value>
   </data>
   <data name="Firmware_DoesNotFit" xml:space="preserve">
-    <value>Doesn't fit this firmware. Your headset has {0}; this edit is made for {1}.</value>
+    <value>Made for firmware {1}. Your headset has {0}.</value>
     <comment>{0} and {1} are firmware versions.</comment>
   </data>
+  <data name="Firmware_StateAltered" xml:space="preserve">
+    <value>Changed</value>
+  </data>
+  <data name="Firmware_StateDoesNotFit" xml:space="preserve">
+    <value>Doesn't fit</value>
+  </data>
+  <data name="Firmware_StateUnknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="Firmware_Altered" xml:space="preserve">
+    <value>Something else has changed this part of the firmware. Restore a backup to undo it.</value>
+  </data>
   <data name="Firmware_Unknown" xml:space="preserve">
-    <value>Can't tell whether it's installed. This headset doesn't say which edits it has yet.</value>
+    <value>Couldn't read the headset's firmware.</value>
   </data>
   <data name="Firmware_BlockedNotConnected" xml:space="preserve">
-    <value>Connect the headset first.</value>
+    <value>Switch the headset on so Turt can check it.</value>
   </data>
   <data name="Firmware_BlockedDoesNotFit" xml:space="preserve">
-    <value>The headset's firmware doesn't match.</value>
+    <value>These edits don't fit the headset's firmware.</value>
   </data>
   <data name="Firmware_BlockedBattery" xml:space="preserve">
     <value>Charge the headset to at least {0}%.</value>
     <comment>{0} is a battery level.</comment>
   </data>
+  <data name="Firmware_BlockedBatteryUnknown" xml:space="preserve">
+    <value>Waiting for the headset to report its battery.</value>
+  </data>
   <data name="Firmware_BlockedSwarm" xml:space="preserve">
     <value>Quit Swarm II first.</value>
+  </data>
+  <data name="Firmware_BlockersJoin" xml:space="preserve">
+    <value>{0} {1}</value>
+    <comment>Two things that stop the edits being written, each a sentence, in the order to deal with them. {0} may itself be two or more joined the same way.</comment>
   </data>
   <data name="Firmware_Apply.Content" xml:space="preserve">
     <value>Apply</value>
@@ -2022,10 +2026,10 @@
     <value>Apply</value>
   </data>
   <data name="Firmware_RestoreStock.Content" xml:space="preserve">
-    <value>Restore to stock</value>
+    <value>Remove all edits</value>
   </data>
   <data name="Firmware_RestoreStock" xml:space="preserve">
-    <value>Restore to stock</value>
+    <value>Remove all edits</value>
   </data>
   <data name="Firmware_Progress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Progress</value>
@@ -2036,117 +2040,579 @@
   <data name="Firmware_StopWaiting.Content" xml:space="preserve">
     <value>Stop</value>
   </data>
-  <data name="Firmware_CloseRun.Content" xml:space="preserve">
-    <value>Close</value>
-  </data>
   <data name="Firmware_BackupsNote.Text" xml:space="preserve">
-    <value>Turt saves each section before writing it. If an edit leaves your headset unwell, restore the newest backups.</value>
+    <value>Turt saves the firmware before each change. If an edit stops the headset starting, restore these backups.</value>
   </data>
-  <data name="Firmware_RiskAndStatus" xml:space="preserve">
-    <value>{0} · {1}</value>
-    <comment>{0} is how risky the edit is, {1} whether it is installed.</comment>
+  <data name="Firmware_TickHelp" xml:space="preserve">
+    <value>{0} State: {1}. {2}</value>
+    <comment>What a screen reader says about an edit's tick box. {0} is what the edit does, a sentence; {1} its state as its chip shows it, such as Installed or Not installed; {2} anything more about its state, a sentence, or nothing.</comment>
   </data>
-  <data name="Firmware_RiskLow" xml:space="preserve">
-    <value>Low risk</value>
-  </data>
-  <data name="Firmware_RiskHigher" xml:space="preserve">
-    <value>Higher risk: adds code to the firmware</value>
+  <data name="Firmware_EditState" xml:space="preserve">
+    <value>{0}: {1}</value>
+    <comment>An edit's state as a screen reader says it when it changes. {0} is the edit; {1} its state, such as Installed or Not installed.</comment>
   </data>
   <data name="Firmware_LightOff" xml:space="preserve">
-    <value>Light off when disconnected</value>
+    <value>No blinking when disconnected</value>
     <comment>The name of a firmware edit.</comment>
   </data>
   <data name="Firmware_LightOffDescription" xml:space="preserve">
-    <value>The headset's light switches off when it loses its connection, instead of blinking.</value>
+    <value>The headset's light stays dark until it connects again.</value>
   </data>
   <data name="Firmware_PlanNothing" xml:space="preserve">
     <value>Nothing to change.</value>
   </data>
-  <data name="Firmware_PlanOneSection" xml:space="preserve">
-    <value>Writes 1 section of the headset's firmware, with one plug-in.</value>
-  </data>
-  <data name="Firmware_PlanOnePlugIn" xml:space="preserve">
-    <value>Writes {0} sections of the headset's firmware, with one plug-in.</value>
-    <comment>{0} is a number of sections, more than one.</comment>
-  </data>
-  <data name="Firmware_PlanMany" xml:space="preserve">
-    <value>Writes {0} sections of the headset's firmware, with {1} plug-ins.</value>
-    <comment>{0} is a number of sections, {1} a number of plug-ins, both more than one.</comment>
+  <data name="Firmware_PlanWrites" xml:space="preserve">
+    <value>Plug-ins needed: {0}.</value>
+    <comment>{0} is how many times the headset is plugged in, 1 or more.</comment>
   </data>
   <data name="Firmware_PlanUpTo" xml:space="preserve">
-    <value>Turt can't tell which edits are on, so it reads each section first and writes only those that differ: up to {0} sections, with up to {1} plug-ins.</value>
-    <comment>{0} is a number of sections, {1} a number of plug-ins.</comment>
+    <value>Turt checks the headset's firmware first and changes only what's needed. Plug-ins needed: up to {0}.</value>
+    <comment>{0} is the most times the headset is plugged in, 1 or more.</comment>
   </data>
   <data name="Firmware_ApplyTitle" xml:space="preserve">
     <value>Apply these edits?</value>
   </data>
   <data name="Firmware_RestoreStockTitle" xml:space="preserve">
-    <value>Restore stock firmware?</value>
+    <value>Remove all edits?</value>
   </data>
   <data name="Firmware_ApplyWarning" xml:space="preserve">
-    <value>You'll switch the headset off and plug a USB-C cable into its left ear cup. Turt backs up each section first, and the headset checks each write and puts stock back itself if it doesn't match. An edit can still stop the headset starting.</value>
+    <value>You'll switch the headset off and plug a USB-C cable from this PC into its left ear cup. Turt backs up the firmware first and checks every change, and you can restore a backup at any time.</value>
   </data>
   <data name="Firmware_RunApplying" xml:space="preserve">
-    <value>Applying edits</value>
+    <value>Applying edits…</value>
   </data>
   <data name="Firmware_RunRestoringStock" xml:space="preserve">
-    <value>Restoring stock firmware</value>
+    <value>Removing edits…</value>
   </data>
   <data name="Firmware_RunRestoring" xml:space="preserve">
-    <value>Restoring a backup</value>
+    <value>Restoring a backup…</value>
+  </data>
+  <data name="Firmware_RunApplied" xml:space="preserve">
+    <value>Edits applied</value>
+    <comment>The heading once applying edits has finished and every change checks.</comment>
+  </data>
+  <data name="Firmware_RunRestoredStock" xml:space="preserve">
+    <value>Edits removed</value>
+    <comment>The heading once removing every edit has finished and every change checks.</comment>
+  </data>
+  <data name="Firmware_RunRestored" xml:space="preserve">
+    <value>Backup restored</value>
+    <comment>The heading once restoring a backup has finished and it checks.</comment>
   </data>
   <data name="Firmware_RunSession" xml:space="preserve">
     <value>Plug-in {0} of {1}</value>
-    <comment>{0} and {1} are numbers of plug-ins.</comment>
+    <comment>{0} is which time the headset is plugged in, {1} how many times in all.</comment>
+  </data>
+  <data name="Firmware_GuidePlugAgain" xml:space="preserve">
+    <value>Unplug the cable, then plug it back in. Don't press Power.</value>
   </data>
   <data name="Firmware_GuidePlug" xml:space="preserve">
-    <value>Switch the headset off, then plug a USB-C cable from this PC into its left ear cup.</value>
+    <value>Switch the headset off, then plug a USB-C cable from this PC into its left ear cup. Don't press Power.</value>
   </data>
-  <data name="Firmware_GuideReconnect" xml:space="preserve">
-    <value>Unplug the cable from the ear cup and switch the headset on.</value>
+  <data name="Takeover_Close.Content" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Firmware_CheckAgain.Content" xml:space="preserve">
+    <value>Check again</value>
+  </data>
+  <data name="Firmware_SwarmRunning" xml:space="preserve">
+    <value>Swarm II could interrupt the change. Quit it, then try again.</value>
+  </data>
+  <data name="Firmware_RunEndedApply" xml:space="preserve">
+    <value>Apply edits</value>
+    <comment>The heading once applying edits has ended any other way; what happened is said under it.</comment>
+  </data>
+  <data name="Firmware_RunEndedStock" xml:space="preserve">
+    <value>Remove all edits</value>
+    <comment>The heading once removing every edit has ended any other way; what happened is said under it.</comment>
+  </data>
+  <data name="Firmware_RunEndedRestore" xml:space="preserve">
+    <value>Restore a backup</value>
+    <comment>The heading once restoring a backup has ended any other way; what happened is said under it.</comment>
+  </data>
+  <data name="Firmware_RestoreFromFile.Content" xml:space="preserve">
+    <value>Restore from file</value>
+  </data>
+  <data name="Firmware_ShowFolder.Content" xml:space="preserve">
+    <value>Show in folder</value>
+  </data>
+  <data name="Firmware_PickBackupTitle" xml:space="preserve">
+    <value>Choose a firmware backup</value>
+  </data>
+  <data name="Firmware_BackupFileType" xml:space="preserve">
+    <value>Firmware backups</value>
+  </data>
+  <data name="Firmware_CantRestoreTitle" xml:space="preserve">
+    <value>Can't restore this backup</value>
+  </data>
+  <data name="Firmware_NotABackup" xml:space="preserve">
+    <value>This isn't a Turt firmware backup, or its name has changed.</value>
+  </data>
+  <data name="Firmware_BackupOtherFirmware" xml:space="preserve">
+    <value>This backup is from firmware {0}, and your headset has {1}.</value>
+    <comment>{0} and {1} are firmware versions: the backup's, then the headset's.</comment>
+  </data>
+  <data name="Firmware_BackupUnknown" xml:space="preserve">
+    <value>This backup holds changes Turt doesn't recognise, so Turt won't write it.</value>
+  </data>
+  <data name="Firmware_BackupLeavesHalfOn" xml:space="preserve">
+    <value>Putting back this part alone would leave the edit half installed, and the headset might not start. Restore its other part first.</value>
+    <comment>Why a backup of one part of an edit made of two parts can't be restored now.</comment>
+  </data>
+  <data name="Firmware_GuideWrite" xml:space="preserve">
+    <value>Keep the cable plugged in. This takes about a minute.</value>
+  </data>
+  <data name="Firmware_GuideWriteLate" xml:space="preserve">
+    <value>This is taking longer than usual. Keep the cable plugged in.</value>
   </data>
   <data name="Firmware_StepPlug" xml:space="preserve">
     <value>Plug in</value>
   </data>
   <data name="Firmware_StepConnect" xml:space="preserve">
-    <value>Check the firmware on the chip</value>
+    <value>Connect</value>
   </data>
-  <data name="Firmware_StepVerify" xml:space="preserve">
-    <value>Verify</value>
-  </data>
-  <data name="Firmware_StepReconnect" xml:space="preserve">
-    <value>Reconnect</value>
+  <data name="Firmware_StepNotChecked" xml:space="preserve">
+    <value>Not checked</value>
   </data>
   <data name="Firmware_StepStopped" xml:space="preserve">
     <value>Stopped</value>
   </data>
-  <data name="Firmware_StepPercent" xml:space="preserve">
-    <value>{0}%</value>
-    <comment>{0} is how much is written, from 0 to 100.</comment>
-  </data>
   <data name="Firmware_OutcomeDone" xml:space="preserve">
-    <value>Done. The headset has the edits you ticked.</value>
+    <value>It's now safe to unplug the cable and switch the headset on.</value>
   </data>
-  <data name="Firmware_OutcomeUnconfirmed" xml:space="preserve">
-    <value>Written and verified. The headset doesn't say which edits it has yet, so Turt can't confirm them.</value>
+  <data name="Firmware_OutcomeNotReadBack" xml:space="preserve">
+    <value>Written, but Turt couldn't check it. Unplug the cable, then switch the headset on to see each edit's state.</value>
   </data>
   <data name="Firmware_OutcomeCancelled" xml:space="preserve">
-    <value>Stopped while waiting for the headset. Nothing was written after that.</value>
+    <value>Stopped. Nothing was changed.</value>
+  </data>
+  <data name="Firmware_OutcomeStoppedPartWritten" xml:space="preserve">
+    <value>Stopped part way, with some edits applied. Unplug the cable, then choose Apply to finish.</value>
+  </data>
+  <data name="Firmware_OutcomeStoppedBeforePutBack" xml:space="preserve">
+    <value>Stopped before Turt could undo a change it couldn't confirm, so the headset may not start. Plug it in again and restore the newest backup.</value>
   </data>
   <data name="Firmware_OutcomeRefused" xml:space="preserve">
-    <value>Nothing was written: the firmware on the headset's chip isn't the one these edits are made for.</value>
+    <value>Nothing was changed. Something else has changed part of the headset's firmware. Restore a backup to undo that.</value>
   </data>
   <data name="Firmware_OutcomeReverted" xml:space="preserve">
-    <value>A section didn't verify, so the headset put it back to stock itself. The headset starts as before, but the edits may be only partly on.</value>
+    <value>Turt couldn't confirm the change, so it put back what was there. It's safe to unplug the cable and switch the headset on, then try again.</value>
+  </data>
+  <data name="Firmware_OutcomeLeavesHalfOn" xml:space="preserve">
+    <value>Nothing was changed. Putting back this part alone would leave the edit half installed, and the headset might not start. Restore its other part first.</value>
+    <comment>After a restore of one part of an edit made of two parts was refused.</comment>
   </data>
   <data name="Firmware_OutcomeFailed" xml:space="preserve">
-    <value>A step failed, and the app log says which. If the headset doesn't start, restore the newest backups below.</value>
+    <value>The change didn't finish. If the headset doesn't start, restore the newest backups.</value>
+  </data>
+  <data name="Firmware_BackupLinePart" xml:space="preserve">
+    <value>{0}, part {1} of {2}, saved {3}</value>
+    <comment>{0} is the edit, {1} which of its parts of the firmware this is, {2} how many it has, {3} when it was saved.</comment>
+  </data>
+  <data name="Firmware_BackupHoldsEdit" xml:space="preserve">
+    <value>Holds the edit</value>
+    <comment>Under a backup: the saved part of the firmware has the edit in it.</comment>
+  </data>
+  <data name="Firmware_BackupHoldsFactory" xml:space="preserve">
+    <value>Holds the factory firmware</value>
+    <comment>Under a backup: the saved part of the firmware is as the factory made it.</comment>
+  </data>
+  <data name="Firmware_BackupHoldsOther" xml:space="preserve">
+    <value>Holds changes Turt doesn't recognise</value>
+    <comment>Under a backup: the saved part of the firmware is neither the factory's nor Neap's edit.</comment>
+  </data>
+  <data name="Firmware_BackupSpoken" xml:space="preserve">
+    <value>{0}, {1}</value>
+    <comment>A backup as a screen reader names it. {0} is the edit, part and when it was saved; {1} what it holds, such as Holds the edit.</comment>
+  </data>
+  <data name="Firmware_BackupLineOther" xml:space="preserve">
+    <value>Firmware at {0}, saved {1}</value>
+    <comment>{0} is the section's address, for a section no edit Neap knows of uses; {1} when it was saved.</comment>
   </data>
   <data name="Firmware_BackupLine" xml:space="preserve">
-    <value>{0} · section {1} · firmware {2}</value>
-    <comment>{0} is when the backup was made, {1} the section's address, {2} the firmware version it was taken from.</comment>
+    <value>{0}, saved {1}</value>
+    <comment>{0} is the edit the saved section belongs to, {1} when it was saved.</comment>
   </data>
   <data name="Firmware_RestoreWarning" xml:space="preserve">
-    <value>You'll switch the headset off and plug a USB-C cable into its left ear cup. Turt writes the section as the backup holds it, and the headset checks the write.</value>
+    <value>You'll switch the headset off and plug a USB-C cable from this PC into its left ear cup. Turt puts this part of the firmware back as it was saved, then checks it.</value>
+  </data>
+  <data name="Parametric_BandCurveName" xml:space="preserve">
+    <value>Equaliser curve</value>
+  </data>
+  <data name="Parametric_BandCurveHelp" xml:space="preserve">
+    <value>Drag a point to set a band's frequency and gain. Scroll over it to set its width. The arrow keys move the chosen band, Page Up and Page Down choose another, and Delete switches it off.</value>
+  </data>
+  <data name="Parametric_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Parametric_Redo" xml:space="preserve">
+    <value>Redo</value>
+  </data>
+  <data name="Parametric_Compare" xml:space="preserve">
+    <value>Compare</value>
+  </data>
+  <data name="Compare_Tip" xml:space="preserve">
+    <value>Hold to hear it flat</value>
+  </data>
+  <data name="FilterImport_Title" xml:space="preserve">
+    <value>Import preset</value>
+  </data>
+  <data name="FilterImport_Field" xml:space="preserve">
+    <value>Filters</value>
+  </data>
+  <data name="FilterImport_Example" xml:space="preserve">
+    <value>Filter 1: ON PK Fc 105 Hz Gain -2.5 dB Q 0.7</value>
+  </data>
+  <data name="FilterImport_OpenFile" xml:space="preserve">
+    <value>Open file…</value>
+  </data>
+  <data name="FilterImport_FileType" xml:space="preserve">
+    <value>Text files</value>
+  </data>
+  <data name="FilterImport_Apply" xml:space="preserve">
+    <value>Import</value>
+  </data>
+  <data name="FilterImport_NothingFits" xml:space="preserve">
+    <value>No filters here that the headset can use.</value>
+  </data>
+  <data name="FilterImport_SetsOne" xml:space="preserve">
+    <value>Sets 1 band and turns the rest off.</value>
+  </data>
+  <data name="FilterImport_SetsSome" xml:space="preserve">
+    <value>Sets {0} bands and turns the rest off.</value>
+  </data>
+  <data name="FilterImport_SetsAll" xml:space="preserve">
+    <value>Sets all ten bands.</value>
+  </data>
+  <data name="FilterImport_GainHeld" xml:space="preserve">
+    <value>A gain of {0} dB is held to {1} dB.</value>
+  </data>
+  <data name="FilterImport_PreampNotUsed" xml:space="preserve">
+    <value>The preamp of {0} dB is not used. Set it with Pre-gain.</value>
+  </data>
+  <data name="FilterImport_NotUsed" xml:space="preserve">
+    <value>Not used</value>
+  </data>
+  <data name="FilterImport_SwitchedOff" xml:space="preserve">
+    <value>{0}: switched off.</value>
+  </data>
+  <data name="FilterImport_TypeNotOnHeadset" xml:space="preserve">
+    <value>{0}: the headset has no {1} filter.</value>
+  </data>
+  <data name="FilterImport_PastTenth" xml:space="preserve">
+    <value>{0}: past the tenth band.</value>
+  </data>
+  <data name="FilterImport_NotUnderstood" xml:space="preserve">
+    <value>{0}: not understood.</value>
+  </data>
+  <data name="FilterImport_CannotRead" xml:space="preserve">
+    <value>{0} could not be read as a filter file.</value>
+  </data>
+  <data name="Parametric_ShapeFlat" xml:space="preserve">
+    <value>Flat</value>
+  </data>
+  <data name="Parametric_ShapeCutMud" xml:space="preserve">
+    <value>Cut mud</value>
+  </data>
+  <data name="Parametric_ShapeVoiceClarity" xml:space="preserve">
+    <value>Voice clarity</value>
+  </data>
+  <data name="Parametric_ShapeTameHarshness" xml:space="preserve">
+    <value>Tame harshness</value>
+  </data>
+  <data name="Parametric_ShapeAddBass" xml:space="preserve">
+    <value>Add bass</value>
+  </data>
+  <data name="Parametric_ShapeCutRumble" xml:space="preserve">
+    <value>Cut rumble</value>
+  </data>
+  <data name="Parametric_ShapeTameSibilance" xml:space="preserve">
+    <value>Tame sibilance</value>
+  </data>
+  <data name="Parametric_ShapeQuietListening" xml:space="preserve">
+    <value>Quiet listening</value>
+  </data>
+  <data name="Parametric_ShapeAddTreble" xml:space="preserve">
+    <value>Add treble</value>
+  </data>
+  <data name="Parametric_BandTitle" xml:space="preserve">
+    <value>Band {0}</value>
+  </data>
+  <data name="Parametric_TypeLabel" xml:space="preserve">
+    <value>Filter</value>
+  </data>
+  <data name="Parametric_TypeBell" xml:space="preserve">
+    <value>Bell</value>
+  </data>
+  <data name="Parametric_TypeLowShelf" xml:space="preserve">
+    <value>Low shelf</value>
+  </data>
+  <data name="Parametric_TypeHighShelf" xml:space="preserve">
+    <value>High shelf</value>
+  </data>
+  <data name="Parametric_TypeLowCut" xml:space="preserve">
+    <value>Low cut</value>
+  </data>
+  <data name="Parametric_TypeHighCut" xml:space="preserve">
+    <value>High cut</value>
+  </data>
+  <data name="Parametric_TypeNotch" xml:space="preserve">
+    <value>Notch</value>
+  </data>
+  <data name="Parametric_FrequencyLabel" xml:space="preserve">
+    <value>Frequency</value>
+  </data>
+  <data name="Parametric_CutoffLabel" xml:space="preserve">
+    <value>Cutoff</value>
+  </data>
+  <data name="Parametric_CornerLabel" xml:space="preserve">
+    <value>Corner</value>
+  </data>
+  <data name="Parametric_WidthLabel" xml:space="preserve">
+    <value>Width (Q)</value>
+  </data>
+  <data name="Parametric_SlopeLabel" xml:space="preserve">
+    <value>Slope (Q)</value>
+  </data>
+  <data name="Parametric_ResonanceLabel" xml:space="preserve">
+    <value>Resonance (Q)</value>
+  </data>
+  <data name="Parametric_GainLabel" xml:space="preserve">
+    <value>Gain</value>
+  </data>
+  <data name="Parametric_HintBell" xml:space="preserve">
+    <value>Width is {0} octaves.</value>
+  </data>
+  <data name="Parametric_HintShelf" xml:space="preserve">
+    <value>Frequency is where the shelf turns. Slope sets how sharply it turns.</value>
+  </data>
+  <data name="Parametric_HintCut" xml:space="preserve">
+    <value>The headset gives a cut 12 dB an octave. Raise resonance for a bump at the cutoff. A cut has no gain.</value>
+  </data>
+  <data name="Parametric_HintNotch" xml:space="preserve">
+    <value>A notch removes a narrow band. Width is {0} octaves. A notch has no gain.</value>
+  </data>
+  <data name="Parametric_ColBand" xml:space="preserve">
+    <value>Band</value>
+  </data>
+  <data name="Parametric_ColFilter" xml:space="preserve">
+    <value>Filter</value>
+  </data>
+  <data name="Parametric_ColHz" xml:space="preserve">
+    <value>Frequency</value>
+  </data>
+  <data name="Parametric_ColQ" xml:space="preserve">
+    <value>Q</value>
+  </data>
+  <data name="Parametric_ColDb" xml:space="preserve">
+    <value>Gain</value>
+  </data>
+  <data name="Parametric_RowFilter" xml:space="preserve">
+    <value>Band {0} filter</value>
+  </data>
+  <data name="Parametric_RowFrequency" xml:space="preserve">
+    <value>Band {0} frequency</value>
+  </data>
+  <data name="Parametric_RowWidth" xml:space="preserve">
+    <value>Band {0} width</value>
+  </data>
+  <data name="Parametric_RowGain" xml:space="preserve">
+    <value>Band {0} gain</value>
+  </data>
+  <data name="Parametric_LevelNotice" xml:space="preserve">
+    <value>Boosts this large are squashed by the headset at this pre-gain.</value>
+  </data>
+  <data name="Parametric_LevelLower" xml:space="preserve">
+    <value>Lower pre-gain</value>
+  </data>
+  <data name="Parametric_IsOff" xml:space="preserve">
+    <value>Parametric is off.</value>
+  </data>
+  <data name="Parametric_TurnOn.Content" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="Parametric_TurnOn" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="Parametric_TurnOff" xml:space="preserve">
+    <value>Turn off</value>
+  </data>
+  <data name="Parametric_TurnOnTitle" xml:space="preserve">
+    <value>Turn on the parametric equaliser?</value>
+  </data>
+  <data name="Parametric_TurnOnBody" xml:space="preserve">
+    <value>Swarm II's own presets will play louder in the mids, by up to about 5 dB for several boosts together. Turt saves a copy of the headset's equaliser settings first, checks the result, and puts them back if anything doesn't match.</value>
+  </data>
+  <data name="Parametric_TurnOffTitle" xml:space="preserve">
+    <value>Turn off the parametric equaliser?</value>
+  </data>
+  <data name="Parametric_TurnOffBody" xml:space="preserve">
+    <value>The ten bands go back to their stock frequencies and widths, and Swarm II's presets play as they did. Your gains and saved shapes are kept.</value>
+  </data>
+  <data name="Parametric_SaidTurnedOn" xml:space="preserve">
+    <value>Parametric is on.</value>
+  </data>
+  <data name="Parametric_SaidRestoredStock" xml:space="preserve">
+    <value>Parametric is off.</value>
+  </data>
+  <data name="Parametric_SaidWasAlreadyOn" xml:space="preserve">
+    <value>Parametric was already on.</value>
+  </data>
+  <data name="Parametric_SaidWasAlreadyStock" xml:space="preserve">
+    <value>The equaliser was already stock.</value>
+  </data>
+  <data name="Parametric_SaidCouldNotRead" xml:space="preserve">
+    <value>The headset gave no settings to read. Try again.</value>
+  </data>
+  <data name="Parametric_SaidNoLiveBands" xml:space="preserve">
+    <value>This headset's firmware doesn't take Parametric. Nothing was changed.</value>
+  </data>
+  <data name="Parametric_SaidNoHeadset" xml:space="preserve">
+    <value>Connect the headset, then try again.</value>
+  </data>
+  <data name="Parametric_SaidLowBattery" xml:space="preserve">
+    <value>The headset's battery is low. Charge it, then try again.</value>
+  </data>
+  <data name="Parametric_SaidReadOnly" xml:space="preserve">
+    <value>Turt can only read this headset.</value>
+  </data>
+  <data name="Parametric_SaidNotChangedAndPutBack" xml:space="preserve">
+    <value>The change didn't go through, and the headset's settings were put back.</value>
+  </data>
+  <data name="Parametric_SaidNotChangedAndNotPutBack" xml:space="preserve">
+    <value>The change didn't go through, and the earlier settings could not be put back. Try again.</value>
+  </data>
+  <data name="Equaliser_TakenOver.Message" xml:space="preserve">
+    <value>The equaliser was changed on the headset or in another app, so Turt switched to Bands. Your Parametric shape is kept.</value>
+  </data>
+  <data name="Equaliser_TakenOver.ActionText" xml:space="preserve">
+    <value>Back to Parametric</value>
+  </data>
+  <data name="Equaliser_ParametricResetBySwarm" xml:space="preserve">
+    <value>Swarm II reset the headset's equaliser, so Parametric is off.</value>
+  </data>
+  <data name="ParametricPreset_EditedTag" xml:space="preserve">
+    <value>Edited</value>
+  </data>
+  <data name="ParametricPreset_More" xml:space="preserve">
+    <value>More preset actions</value>
+  </data>
+  <data name="Parametric_AddBand" xml:space="preserve">
+    <value>Add band</value>
+  </data>
+  <data name="Parametric_RemoveBand" xml:space="preserve">
+    <value>Remove band</value>
+  </data>
+  <data name="Parametric_RowRemove" xml:space="preserve">
+    <value>Remove band {0}</value>
+  </data>
+  <data name="Parametric_NoBands" xml:space="preserve">
+    <value>No bands yet. Double-click the curve or press Add band.</value>
+  </data>
+  <data name="Parametric_AllBands" xml:space="preserve">
+    <value>All bands</value>
+  </data>
+  <data name="ParametricPreset_Yours" xml:space="preserve">
+    <value>Your presets</value>
+  </data>
+  <data name="ParametricPreset_BuiltIn" xml:space="preserve">
+    <value>Built-in</value>
+  </data>
+  <data name="ParametricPreset_None" xml:space="preserve">
+    <value>No preset</value>
+  </data>
+  <data name="ParametricPreset_ImportedFrom" xml:space="preserve">
+    <value>Imported from {0}</value>
+  </data>
+  <data name="ParametricPreset_Edited" xml:space="preserve">
+    <value>{0}, edited</value>
+  </data>
+  <data name="ParametricPreset_Picker" xml:space="preserve">
+    <value>Parametric preset: {0}</value>
+  </data>
+  <data name="ParametricPreset_Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="ParametricPreset_SaveTitle" xml:space="preserve">
+    <value>Save as a new preset</value>
+  </data>
+  <data name="ParametricPreset_RenameTitle" xml:space="preserve">
+    <value>Rename {0}</value>
+  </data>
+  <data name="Profile_ParametricOff" xml:space="preserve">
+    <value>the parametric shape, as Parametric is off</value>
+  </data>
+  <data name="Curves_LoadMeasured" xml:space="preserve">
+    <value>Load measurement…</value>
+  </data>
+  <data name="Curves_LoadTarget" xml:space="preserve">
+    <value>Load target…</value>
+  </data>
+  <data name="Curves_BuiltInMeasuredAncOff" xml:space="preserve">
+    <value>Stealth Pro II, ANC off, B&amp;K 5128</value>
+  </data>
+  <data name="Curves_BuiltInMeasuredAncOn" xml:space="preserve">
+    <value>Stealth Pro II, ANC on, B&amp;K 5128</value>
+  </data>
+  <data name="Curves_BuiltInTargetName" xml:space="preserve">
+    <value>5128 DF + Tilt</value>
+  </data>
+  <data name="Curves_AutoEq" xml:space="preserve">
+    <value>Auto-EQ</value>
+  </data>
+  <data name="Curves_KeyHeard" xml:space="preserve">
+    <value>With your changes</value>
+  </data>
+  <data name="Curves_FileType" xml:space="preserve">
+    <value>Frequency response</value>
+  </data>
+  <data name="Profile_ProgramsFileType" xml:space="preserve">
+    <value>Programs</value>
+    <comment>The kind of file the program picker shows on Windows.</comment>
+  </data>
+  <data name="Curves_LoadMeasuredTitle" xml:space="preserve">
+    <value>Load a measurement</value>
+  </data>
+  <data name="Curves_LoadTargetTitle" xml:space="preserve">
+    <value>Load a target</value>
+  </data>
+  <data name="Curves_NotLoaded" xml:space="preserve">
+    <value>{0} wasn't loaded: {1}</value>
+  </data>
+  <data name="Curves_TooBig" xml:space="preserve">
+    <value>the file is too large to be a frequency response.</value>
+  </data>
+  <data name="Curves_CannotOpen" xml:space="preserve">
+    <value>the file could not be opened.</value>
+  </data>
+  <data name="Curves_NoPoints" xml:space="preserve">
+    <value>no line in it has a frequency and a level.</value>
+  </data>
+  <data name="Curves_TooFewPoints" xml:space="preserve">
+    <value>it has too few points to draw.</value>
+  </data>
+  <data name="Curves_NotRising" xml:space="preserve">
+    <value>its frequencies don't rise from line to line.</value>
+  </data>
+  <data name="Curves_AutoEqNone" xml:space="preserve">
+    <value>The measurement is already close to the target, so Auto-EQ set no bands.</value>
+  </data>
+  <data name="ParametricPreset_Import" xml:space="preserve">
+    <value>Import preset…</value>
+  </data>
+  <data name="Curves_None" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="Curves_MeasuredLabel" xml:space="preserve">
+    <value>Measured</value>
+  </data>
+  <data name="Curves_TargetLabel" xml:space="preserve">
+    <value>Target</value>
+  </data>
+  <data name="Curves_AutoEqNeeds" xml:space="preserve">
+    <value>Choose a measurement and a target to use Auto-EQ.</value>
+  </data>
+  <data name="Mix_AppList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Chat apps</value>
   </data>
 </root>

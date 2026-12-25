@@ -1,0 +1,124 @@
+<UserControl
+    x:Class="Neap.Desktop.Controls.ToneStrip"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:Neap.Desktop.Localization">
+
+    <!--
+        The test tone, folded until it is wanted: moved by hand or swept,
+        heard through the equaliser, with a cut or boost added where it
+        stands. Folding it stops it, since a tone playing behind a
+        closed row is one nobody can stop.
+    -->
+    <!--
+        One inset panel behind the header and the open row, as the chosen
+        band's dials have, so the open row reads as part of the strip and not
+        as loose controls on the card.
+    -->
+    <Border
+        Background="{DynamicResource NeapInsetBrush}"
+        BorderBrush="{DynamicResource NeapCardStrokeBrush}"
+        BorderThickness="1"
+        ClipToBounds="True"
+        CornerRadius="{StaticResource NeapRadiusInset}">
+        <Expander
+            x:Name="ToneExpander"
+            loc:Uid.Value="Tone_Title"
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch"
+            Background="Transparent">
+            <Expander.Resources>
+                <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent" />
+                <Thickness x:Key="ExpanderContentPadding">16,0,16,12</Thickness>
+            </Expander.Resources>
+            <StackPanel Spacing="{StaticResource NeapSpaceS}">
+                <!--
+                    One row when there is room: the tone's buttons, where it
+                    is, Cut here and Boost here, and its level. Narrower, where
+                    it is goes on a row of its own, and narrower still, Cut
+                    here and Boost here too. See Arrange.
+                -->
+                <Grid
+                    x:Name="ToneRow"
+                    ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,100"
+                    ColumnSpacing="{StaticResource NeapSpaceS}"
+                    RowSpacing="{StaticResource NeapSpaceS}">
+                    <Button
+                        x:Name="SweepButton"
+                        MinWidth="96"
+                        VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource NeapSpaceS}">
+                            <PathIcon x:Name="SweepIcon" Width="{StaticResource NeapIconRow}" Height="{StaticResource NeapIconRow}" />
+                            <TextBlock x:Name="SweepText" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="StopButton"
+                        loc:Uid.Value="Tone_Stop"
+                        Grid.Column="1"
+                        VerticalAlignment="Center">
+                        <PathIcon Width="{StaticResource NeapIconRow}" Height="{StaticResource NeapIconRow}" Data="{StaticResource IconStop}" />
+                    </Button>
+                    <!--
+                        Where the tone is, across what width there is, so a
+                        pixel moves it a small step. An arrow key moves it
+                        about 1 %, Page Up and Page Down half an octave.
+                    -->
+                    <Slider
+                        x:Name="ToneSlider"
+                        loc:Uid.Value="Tone_Frequency"
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        LargeChange="100"
+                        Maximum="2000"
+                        Minimum="0"
+                        SmallChange="3" />
+                    <TextBlock
+                        x:Name="ToneText"
+                        Grid.Column="3"
+                        MinWidth="64"
+                        VerticalAlignment="Center"
+                        Classes="numeralstrong" />
+                    <StackPanel
+                        x:Name="Marks"
+                        Grid.Column="4"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="{StaticResource NeapSpaceS}">
+                        <Button x:Name="CutButton" loc:Uid.Value="Tone_Cut">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource NeapSpaceS}">
+                                <PathIcon Width="{StaticResource NeapIconRow}" Height="{StaticResource NeapIconRow}" Data="{StaticResource IconArrowDown}" />
+                                <TextBlock loc:Uid.Value="Tone_CutLabel" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="BoostButton" loc:Uid.Value="Tone_Boost">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource NeapSpaceS}">
+                                <PathIcon Width="{StaticResource NeapIconRow}" Height="{StaticResource NeapIconRow}" Data="{StaticResource IconArrowUp}" />
+                                <TextBlock loc:Uid.Value="Tone_BoostLabel" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <PathIcon
+                        Grid.Column="5"
+                        Width="{StaticResource NeapIconRow}"
+                        Height="{StaticResource NeapIconRow}"
+                        VerticalAlignment="Center"
+                        Foreground="{DynamicResource NeapTextSecondaryBrush}"
+                        Data="{StaticResource IconVolume}" />
+                    <Slider
+                        x:Name="LevelSlider"
+                        loc:Uid.Value="Tone_Level"
+                        Grid.Column="6"
+                        VerticalAlignment="Center"
+                        Maximum="100"
+                        Minimum="0" />
+                </Grid>
+                <TextBlock
+                    x:Name="ToneTrouble"
+                    Classes="secondary"
+                    IsVisible="False" />
+            </StackPanel>
+        </Expander>
+    </Border>
+</UserControl>

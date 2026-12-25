@@ -24,27 +24,18 @@
             <Setter Property="Padding" Value="8,0" />
         </Style>
 
-        <!--
-            The preset picker keeps the toolkit's even padding, so its name and
-            arrow sit in the middle of the short row; the window's buttons are
-            padded heavier above for a single line of Figtree.
-        -->
-        <Style Selector="Button#Preset">
-            <Setter Property="Padding" Value="8,5,8,6" />
+        <!-- The preset picker sized to the panel's short row; by name, as it is styled as the ComboBox it is. -->
+        <Style Selector="ComboBox#Preset">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Height" Value="28" />
         </Style>
 
-        <!-- On frosted glass the picker is a wash of the tint, as the rows are, not a solid step. -->
-        <Style Selector="Window.frosty Button#Preset">
+        <!-- On frosted glass the pickers are a wash of the tint, as the rows are, not a solid step. -->
+        <Style Selector="Window.frosty ComboBox#Preset, Window.frosty ComboBox#HearingChoice">
             <Setter Property="Background" Value="{DynamicResource NeapQuietBrush}" />
         </Style>
-        <Style Selector="Window.frosty Button#Preset:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="Window.frosty ComboBox#Preset:pointerover /template/ Border#Background, Window.frosty ComboBox#HearingChoice:pointerover /template/ Border#Background">
             <Setter Property="Background" Value="{DynamicResource NeapQuietHoverBrush}" />
-        </Style>
-        <Style Selector="Window.frosty Button#Preset:pressed /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NeapQuietHoverBrush}" />
-        </Style>
-        <Style Selector="Window.frosty Button#Preset:disabled /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NeapQuietBrush}" />
         </Style>
 
         <!-- The dial faded while it waits for chat apps, as Themes/Dial.axaml fades Home's. -->
@@ -63,8 +54,9 @@
     </Window.Styles>
 
     <!--
-        The things changed mid-game: the mix, the microphone, noise
-        cancellation, spatial sound and the equaliser preset. A card, as Home's are, drawn
+        The things changed mid-game: the profile, the mix, then the controls
+        the person chose to show, from the microphone, noise cancellation,
+        spatial sound, Superhuman Hearing and the equaliser preset. A card, as Home's are, drawn
         in a window of its own so it can sit by the notification area and
         go away when it loses focus.
     -->
@@ -103,6 +95,9 @@
 
             <!-- Nothing plugged in is said first, in words, as on every page. -->
             <c:HeadsetNotice />
+
+            <!-- The profile in use and the way to switch, the same bar as the window's menu has, just under the headset it applies to. -->
+            <c:ProfileBar x:Name="Profile" />
 
             <!--
                 The mix goes on working with only the headset's settings out of
@@ -183,9 +178,16 @@
                 headset's, so as on Home and Audio it stays when the headset is
                 away; the headset's settings fold around it.
             -->
-            <StackPanel Spacing="{StaticResource NeapSpaceS}">
+            <StackPanel x:Name="Rows" Spacing="{StaticResource NeapSpaceS}">
                 <c:HeadsetSection loc:Uid.Value="Mini_Section" Spacing="{StaticResource NeapSpaceS}">
-                    <c:MicTile AsRow="True" />
+                    <!--
+                        In a cell of its own: the row shows and hides itself with
+                        the headset's reports, and the cell is the person's choice,
+                        so neither undoes the other.
+                    -->
+                    <Panel x:Name="MicCell">
+                        <c:MicTile AsRow="True" />
+                    </Panel>
 
                     <c:SettingsCard
                         x:Name="NoiseRow"
@@ -199,12 +201,24 @@
                             </Border>
                         </c:SettingsCard.Below>
                     </c:SettingsCard>
+
+                    <c:SettingsCard
+                        x:Name="HearingRow"
+                        loc:Uid.Value="Mini_Hearing"
+                        Icon="{StaticResource IconHearing}">
+                        <ComboBox
+                            x:Name="HearingChoice"
+                            MaxWidth="190" />
+                    </c:SettingsCard>
                 </c:HeadsetSection>
 
-                <c:SpatialTile AsRow="True" Stacked="True" />
+                <c:SpatialTile x:Name="Spatial" AsRow="True" Stacked="True" />
 
                 <c:HeadsetSection Explain="False">
-                    <c:SettingsCard loc:Uid.Value="Mini_Equaliser" Icon="{StaticResource IconEqualiser}">
+                    <c:SettingsCard
+                        x:Name="PresetRow"
+                        loc:Uid.Value="Mini_Equaliser"
+                        Icon="{StaticResource IconEqualiser}">
                         <c:PresetChoice
                             x:Name="Preset"
                             MaxWidth="190"

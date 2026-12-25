@@ -19,9 +19,9 @@ namespace Neap.Desktop.Controls;
 /// setting's: a press that changes nothing leaves the tile as it was.
 /// </para>
 /// <para>
-/// The list is a separate button in the tile's corner, so the tile and its
-/// list are two stops for the keyboard and two names for a screen reader.
-/// Its look is in Tiles.axaml.
+/// The list is a separate button across the tile's top-right corner, so the
+/// tile and its list are two stops for the keyboard and two names for a
+/// screen reader, and the list is easy to hit. Its look is in Tiles.axaml.
 /// </para>
 /// </remarks>
 public sealed class QuickTile : Grid

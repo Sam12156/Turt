@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Markup.Xaml.Styling;
@@ -18,15 +19,23 @@ public class App : Application
         Strings.Source = ResourceStrings.Get;
         Platform.Use(new DesktopPlatform());
 
+        // Every switch says On or Off beside it, in the resource file's words.
+        Styles.Add(new Style(x => x.OfType<ToggleSwitch>())
+        {
+            Setters =
+            {
+                new Setter(ToggleSwitch.OnContentProperty, Strings.Get("Switch_On")),
+                new Setter(ToggleSwitch.OffContentProperty, Strings.Get("Switch_Off")),
+            },
+        });
+
         // Someone who has asked their system for high contrast gets its
         // colours, and gets them as they change while the app is open. A
         // pretend run can be shown in either theme whatever the system is set to,
         // and anyone can keep the app light or dark whatever the system says.
-        HighContrast.Install(this);
-        FluentKeys.Install(this);
-        ChooseTheme();
+        InstallThemes();
         if (Motion.Enabled) Styles.Add(new StyleInclude(new Uri("avares://Neap.Desktop/")) { Source = new Uri("avares://Neap.Desktop/Themes/Motion.axaml") });
-        if (PlatformSettings is { } settings) settings.ColorValuesChanged += (_, _) => ChooseTheme();
+        if (PlatformSettings is { } settings) settings.ColorValuesChanged += (_, _) => InstallThemes();
 
         AppLog.Write(Pretend.Active ? "started with the pretend headset" : Startup.LaunchedAtLogin ? "started at login" : "started");
 
@@ -43,6 +52,14 @@ public class App : Application
             desktop.Exit += (_, _) => AppServices.Stop();
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Reads the system's high-contrast colours again and picks the look to use.</summary>
+    private void InstallThemes()
+    {
+        HighContrast.Install(this);
+        FluentKeys.Install(this);
+        ChooseTheme();
     }
 
     /// <summary>Picks high contrast, or the theme a pretend run asked for, or the one chosen in Settings.</summary>

@@ -16,19 +16,26 @@ using Neap.Core;
 using Neap.Core.Connection;
 using Neap.Core.Diagnostics;
 using Neap.Core.Mix;
+using Neap.Core.Settings;
 using Neap.Desktop.Controls;
 
 namespace Neap.Desktop;
 
 /// <summary>
-/// The mini panel: the five things changed mid-game, in a small window by the
+/// The mini panel: the things changed mid-game, in a small window by the
 /// notification area that goes away when it loses focus.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The mix, the microphone, noise cancellation, spatial sound and the equaliser preset are
-/// the controls Home has, with the same logic behind them; this only lays
-/// them out small. <see cref="MiniPanel"/> decides where it sits.
+/// The mix, the profile, the microphone, noise cancellation, Superhuman
+/// Hearing, spatial sound and the equaliser preset are the controls the
+/// window has, with the same logic behind them; this only lays them out
+/// small. <see cref="MiniPanel"/> decides where it sits.
+/// </para>
+/// <para>
+/// The mix is always shown. The rest are the ones the person chose in
+/// Settings, read when the panel opens, since it is made anew each time;
+/// <see cref="MiniTiles"/> decides which are wanted.
 /// </para>
 /// <para>
 /// It closes on Escape and when another window takes focus, as the system's
@@ -61,7 +68,14 @@ public partial class MiniPanelWindow : Window
     private static readonly TimeSpan Arrive = TimeSpan.FromMilliseconds(180);
     private static readonly TimeSpan Leave = TimeSpan.FromMilliseconds(120);
 
+    private static readonly SettingKey HearingOn = Registry.ByName["superhuman_hearing"];
+    private static readonly SettingKey HearingSound = Registry.ByName["shh_preset"];
+
+    /// <summary>The sounds Superhuman Hearing offers, in the order its list shows them after Off.</summary>
+    private static readonly List<int> HearingSounds = (HearingSound.Options ?? new Dictionary<int, string>()).Keys.ToList();
+
     private readonly MainWindow? _main;
+    private readonly IReadOnlySet<MiniTile> _chosen = MiniTiles.Chosen(AppSettings.Current.MiniTiles, AppServices.Profiles.All.Count > 0);
     private readonly BatteryMeter _battery = new("caption");
     private IDisposable? _recheck;
     private bool _painting;
@@ -75,7 +89,7 @@ public partial class MiniPanelWindow : Window
         Classes.Set("touch", Pretend.Touch || OnSmallScreen());
         BatteryHolder.Content = _battery;
         if (MiniPanel.Look(AppSettings.Current.MiniPanelLook, HighContrast.Variant(Application.Current!) is not null) == PanelLook.FrostyGlass) Frost();
-        if (Pretend.Behind) ShowActivated = false;
+        WindowBehind.Keep(this);
 
         Dial.ValueChanged += (_, args) =>
         {
@@ -83,7 +97,17 @@ public partial class MiniPanelWindow : Window
         };
         OpenNeap.Click += (_, _) => OpenWindow(null);
         ChooseApps.Click += (_, _) => OpenWindow("home");
-        Preset.Flyout!.Closed += (_, _) => CloseIfAway();
+        Preset.DropDownClosed += (_, _) => CloseIfAway();
+        Preset.EqualiserAsked += () =>
+        {
+            OpenWindow("equaliser");
+            (_main?.CurrentPage as Views.EqualiserPage)?.ShowGame();
+        };
+
+        AutomationProperties.SetName(HearingChoice, Strings.Get("Mini_HearingChoices"));
+        HearingChoice.ItemsSource = HearingSounds.Select(sound => OptionNames.For(HearingSound, sound)).Prepend(Strings.Get("Switch_Off")).ToList();
+        HearingChoice.SelectionChanged += (_, _) => ChooseHearing();
+        HearingChoice.DropDownClosed += (_, _) => CloseIfAway();
         Activated += (_, _) => WindowPresence.Set(this, true);
         Closed += (_, _) => WindowPresence.Set(this, false);
         Deactivated += (_, _) =>
@@ -199,10 +223,10 @@ public partial class MiniPanelWindow : Window
         Close();
     }
 
-    /// <summary>Closes the panel once focus has gone elsewhere, unless the presets are open, which hold it.</summary>
+    /// <summary>Closes the panel once focus has gone elsewhere, unless a list or one of its dialogs is open, which hold it.</summary>
     private void CloseIfAway()
     {
-        if (Pretend.Mini || IsActive || Preset.Flyout!.IsOpen) return;
+        if (Pretend.Mini || IsActive || Preset.IsDropDownOpen || HearingChoice.IsDropDownOpen || OwnedWindows.Count > 0) return;
         Close();
     }
 
@@ -217,7 +241,7 @@ public partial class MiniPanelWindow : Window
             (int)Math.Ceiling(Bounds.Width * scale), (int)Math.Ceiling(Bounds.Height * scale), (int)Math.Round(EdgeGap * scale), at);
         // Capped by the work area, never by the height it had: a row that grows after
         // it opens, such as a switch moving under its name, needs the room.
-        MaxHeight = (screen.WorkingArea.Height / scale) - (2 * EdgeGap);
+        MaxHeight = MiniPanel.Tallest(Of(screen.WorkingArea), (int)Math.Round(EdgeGap * scale)) / scale;
         var position = new PixelPoint(box.X, box.Y);
         if (Position != position) Position = position;
         if (_frosted) Ground(screen.WorkingArea, box);
@@ -242,7 +266,7 @@ public partial class MiniPanelWindow : Window
         else StopRechecking();
         BatteryHolder.IsVisible = headset.Battery is not null && headset.Status.Link == Link.Connected;
 
-        NoiseRow.IsVisible = HeadsetModels.Shows(headset.Model, Feature.NoiseControl);
+        PaintRows();
 
         bool chosen = AppServices.Mix.ChatApps.Count > 0;
         SetupArea.IsVisible = !chosen;
@@ -265,8 +289,61 @@ public partial class MiniPanelWindow : Window
                 _ => Strings.Get("Mix_ChatOnly"),
             };
             AutomationProperties.SetHelpText(Dial, Strings.Format("Mix_Levels", LeanText.Text, game, chat));
+            PaintHearing();
         }
         finally { _painting = false; }
+    }
+
+    /// <summary>Shows the rows the person chose, where the headset has them.</summary>
+    private void PaintRows()
+    {
+        var headset = AppServices.Headset;
+        Profile.IsVisible = _chosen.Contains(MiniTile.Profile);
+        MicCell.IsVisible = _chosen.Contains(MiniTile.Microphone);
+        NoiseRow.IsVisible = _chosen.Contains(MiniTile.NoiseCancellation) && HeadsetModels.Shows(headset.Model, Feature.NoiseControl);
+        HearingRow.IsVisible = _chosen.Contains(MiniTile.SuperhumanHearing) && HeadsetModels.Shows(headset.Model, HearingOn.Name);
+        Spatial.IsVisible = _chosen.Contains(MiniTile.SpatialSound) && Platform.Current.Spatial.Supported;
+        PresetRow.IsVisible = _chosen.Contains(MiniTile.EqualiserPreset);
+        Rows.IsVisible = MicCell.IsVisible || NoiseRow.IsVisible || HearingRow.IsVisible || Spatial.IsVisible || PresetRow.IsVisible;
+    }
+
+    /// <summary>Gets Superhuman Hearing's value, or null where the headset has not reported it.</summary>
+    private static int? Hearing() => AppServices.Headset.TryGetNumber(HearingOn.Name, out int on) ? on : null;
+
+    /// <summary>Gets whether a setting can be changed: one Turt writes, on a headset whose settings it changes.</summary>
+    private static bool CanWrite(SettingKey key) => key.Writable && !AppServices.Headset.ReadOnly;
+
+    /// <summary>Gets whether the headset has reported a setting, or has it where Turt cannot yet read it, so it can still be tried.</summary>
+    private static bool Readable(SettingKey key) =>
+        AppServices.Headset.TryGetNumber(key.Name, out _) || HeadsetModels.Unread(AppServices.Headset.Model, key.Name);
+
+    /// <summary>Shows Superhuman Hearing in its list: Off, or the sound it is on with.</summary>
+    private void PaintHearing()
+    {
+        int? on = Hearing();
+        int index = AppServices.Headset.TryGetNumber(HearingSound.Name, out int sound) ? HearingSounds.IndexOf(sound) : -1;
+        HearingChoice.SelectedIndex = on switch
+        {
+            null => -1,
+            1 => index < 0 ? -1 : index + 1,
+            _ => 0,
+        };
+        HearingChoice.IsEnabled = CanWrite(HearingOn) && Readable(HearingOn) && CanWrite(HearingSound) && Readable(HearingSound);
+    }
+
+    /// <summary>Turns Superhuman Hearing off, or on with the sound chosen from its list.</summary>
+    /// <remarks>As noise control's list does, a sound chosen while it is off turns it on with that sound.</remarks>
+    private void ChooseHearing()
+    {
+        if (_painting || HearingChoice.SelectedIndex < 0) return;
+        var headset = AppServices.Headset;
+        if (HearingChoice.SelectedIndex == 0)
+        {
+            headset.SetKey(HearingOn.Key, 0);
+            return;
+        }
+        headset.SetKey(HearingSound.Key, HearingSounds[HearingChoice.SelectedIndex - 1]);
+        if (Hearing() != 1) headset.SetKey(HearingOn.Key, 1);
     }
 
     private void StopRechecking()
@@ -284,8 +361,18 @@ public partial class MiniPanelWindow : Window
         var size = new PixelSize((int)Bounds.Width, (int)Bounds.Height);
         using var picture = new RenderTargetBitmap(size, new Vector(96, 96));
         picture.Render(this);
-        picture.Save(file, new PngBitmapEncoderOptions());
-        AppLog.Write($"saved a picture of the mini panel to {file}");
-        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+        int exitCode = 0;
+        try
+        {
+            picture.Save(file, new PngBitmapEncoderOptions());
+            AppLog.Write($"saved a picture of the mini panel to {file}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // Exits all the same, and says it failed, so a script waiting for it is not left waiting.
+            AppLog.Write($"could not save a picture of the mini panel to {file}: {ex.Message}");
+            exitCode = 1;
+        }
+        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown(exitCode);
     }
 }

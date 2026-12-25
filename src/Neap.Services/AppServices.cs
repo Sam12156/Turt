@@ -28,6 +28,8 @@ public static class AppServices
     public static SoundFollowsHeadset SoundFollow { get; private set; } = null!;
     public static UpdateService Updates { get; private set; } = null!;
     public static FirmwareEditService Firmware { get; private set; } = null!;
+    public static ParametricService Parametric { get; private set; } = null!;
+    public static ParametricSetup ParametricOn { get; private set; } = null!;
 
     /// <summary>Where the headset's transmitters are looked for.</summary>
     public static IDeviceSource Devices { get; } = (IDeviceSource?)Pretend.Headset ?? SystemDevices.Instance;
@@ -41,21 +43,30 @@ public static class AppServices
         // a quiet application and no idea why.
         _ = MixService.Recover();
 
+        ToneOutput.Trouble = line => AppLog.Write($"tone: {line}");
+
         Pretend.Start();
+
+        // A practice run asked for the Parametric mode starts with it turned on, so a picture of it can be taken.
+        if (Pretend.Parametric) AppSettings.Update(settings => (settings.ParametricOn, settings.ParametricActive, settings.ParametricTakenOver) = (true, true, false));
 
         AudioRoute = new AudioRoute();
         Ring = Platform.Current.CreateRing(AudioRoute);
-        Headset = new HeadsetService(Devices, cabled: () => AudioRoute.Cable.Length > 0);
+        Headset = new HeadsetService(Devices, cabled: () => Pretend.Wired || AudioRoute.Cable.Length > 0);
         Mix = new MixService(Headset);
-        Noise = new NoiseService(Headset);
-        Firmware = new FirmwareEditService(Headset, Pretend.Firmware);
+        Firmware = new FirmwareEditService(Headset, Pretend.Active ? Pretend.Firmware : new BootRomFirmwareWriter(),
+            Pretend.Windows is { } pretendWindows ? pretendWindows.Programs : AutoSwitchService.RunningPrograms);
+        Noise = new NoiseService(Headset, Firmware);
         Presets = new PresetService(Headset);
+        Parametric = new ParametricService(Headset);
+        Parametric.Watch();
+        ParametricOn = new ParametricSetup(Headset, Parametric);
         Profiles = new ProfileService(Headset);
         AutoSwitch = Pretend.Windows is { } windows
             ? new AutoSwitchService(Profiles, Headset, windows.Programs, windows.Recording)
             : new AutoSwitchService(Profiles, Headset, AutoSwitchService.RunningPrograms, MicrophoneUsers.Now);
         Recorder = new SessionRecorder(Headset);
-        MicFollow = new MicFollowsHeadset(Headset);
+        MicFollow = new MicFollowsHeadset(Headset, AudioRoute);
         SoundFollow = new SoundFollowsHeadset(Headset, AudioRoute);
         Hotkeys = Platform.Current.CreateHotkeys(Mix);
         Hotkeys.Enable(Hotkeys.Supported && AppSettings.Current.MixHotkeys && !Pretend.Active);

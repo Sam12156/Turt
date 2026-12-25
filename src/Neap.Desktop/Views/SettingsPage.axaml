@@ -38,7 +38,6 @@
                                     Classes="cardtitle" />
                                 <TextBlock
                                     x:Name="AppVersion"
-                                    Margin="0,0,0,4"
                                     VerticalAlignment="Bottom"
                                     Classes="label"
                                     IsVisible="False" />
@@ -110,6 +109,11 @@
                         </StackPanel>
                     </Border>
                 </c:SettingsCard>
+                <!-- Which controls the panel shows; their boxes are made in code, from the list Core keeps. -->
+                <c:SettingsCard
+                    x:Name="MiniTilesCard"
+                    loc:Uid.Value="Settings_MiniTiles"
+                    Icon="{StaticResource IconControls}" />
                 <c:SettingsCard loc:Uid.Value="Settings_Theme" Icon="{StaticResource IconTheme}">
                     <Border Classes="segmented" loc:Uid.Value="Settings_ThemeChoice">
                         <StackPanel Orientation="Horizontal">
@@ -204,7 +208,7 @@
             -->
             <StackPanel x:Name="Advanced">
                 <TextBlock loc:Uid.Value="Settings_AdvancedHeading" Classes="sectionheader" />
-                <c:SettingsCard loc:Uid.Value="Settings_FirmwareEdits" Icon="{StaticResource IconWarning}">
+                <c:SettingsCard x:Name="FirmwareCard" loc:Uid.Value="Settings_FirmwareEdits" Icon="{StaticResource IconWarning}">
                     <ToggleSwitch x:Name="FirmwareSwitch" />
                 </c:SettingsCard>
             </StackPanel>

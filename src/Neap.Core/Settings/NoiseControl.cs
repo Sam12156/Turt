@@ -1,3 +1,5 @@
+using Neap.Core.Firmware;
+
 namespace Neap.Core.Settings;
 
 /// <summary>What the headset does with the sound around it.</summary>
@@ -9,7 +11,7 @@ public enum NoiseCycle
     /// <summary>The headset's own: noise cancellation on and off.</summary>
     None,
 
-    /// <summary>Off, noise cancellation, then transparency.</summary>
+    /// <summary>Off, transparency, then noise cancellation.</summary>
     AllThree,
 
     /// <summary>Noise cancellation and transparency, never off.</summary>
@@ -39,18 +41,23 @@ public readonly record struct SettingWrite(int Key, int Value);
 /// cancellation: a press shows as <see cref="AncKey"/> changing after the
 /// headset has already changed it. With a <see cref="Cycle"/> chosen, each
 /// press is taken as a step to the next mode instead, and the writes that
-/// finish the step are returned. Going from off to noise cancellation lands
-/// cleanly, because the level is put back while the headset is off, ready for
-/// the press that turns it on. Every other step passes through off: the
-/// headset turns noise cancellation off before anything here can answer.
+/// finish the step are returned. The steps run off, transparency, cancelling,
+/// as the edited firmware's do, so the modes sit in one order everywhere;
+/// <see cref="NoiseCycle.SkippingOff"/> steps between the last two alone.
+/// Going to off lands cleanly, as that is the headset's own step. Going to
+/// transparency passes through noise cancellation, and going to noise
+/// cancellation passes through off: the headset has turned noise
+/// cancellation on or off before anything here can answer. The level is not
+/// left at zero while off to spare the first, as the button would then turn
+/// transparency on and off once the app is closed.
 /// </para>
 /// <para>
-/// A Stealth Pro II with edited firmware runs the whole cycle itself, as off,
-/// transparency, then cancelling, and writes both keys as it goes. With
+/// A Stealth Pro II with edited firmware runs the whole cycle itself, in the
+/// same order, and writes both keys as it goes. With
 /// <see cref="HeadsetCycles"/> on, a press is only followed, never finished,
-/// since a step sent here would move the headset on a second time. Nothing
-/// the headset reports tells the two firmwares apart, so the person says
-/// which one it has.
+/// since a step sent here would move the headset on a second time. The
+/// headset reports the same version either way, so which firmware it has is
+/// read from its flash; see <see cref="HeadsetCyclesFor"/>.
 /// </para>
 /// </remarks>
 /// <param name="blocking">The level noise cancellation was last used at, or null if never.</param>
@@ -74,17 +81,47 @@ public sealed class NoiseControl(int? blocking)
     /// <summary>Gets the level noise cancellation is used at.</summary>
     public int Blocking { get; private set; } = blocking is > 0 and <= 100 ? blocking.Value : FullBlocking;
 
-    /// <summary>Gets or sets which modes a press of the Mode button steps through.</summary>
-    public NoiseCycle Cycle { get; set; }
+    private NoiseCycle _cycle;
+    private bool _headsetCycles;
+
+    /// <summary>Gets or sets which modes the app turns a press of the Mode button into a step through.</summary>
+    /// <remarks>Always <see cref="NoiseCycle.None"/> while <see cref="HeadsetCycles"/> is on, whoever asks: a profile saved on stock firmware asks for a cycle too.</remarks>
+    public NoiseCycle Cycle
+    {
+        get => _cycle;
+        set => _cycle = _headsetCycles ? NoiseCycle.None : value;
+    }
 
     /// <summary>Gets or sets whether the headset's own firmware steps the Mode button through all three modes.</summary>
-    public bool HeadsetCycles { get; set; }
+    /// <remarks>
+    /// Turning it on turns the app's cycle off for good, not for as long as
+    /// the edit lasts: once the edit is taken off, the button is back to noise
+    /// cancellation on and off until the app's cycle is chosen again.
+    /// </remarks>
+    public bool HeadsetCycles
+    {
+        get => _headsetCycles;
+        set
+        {
+            _headsetCycles = value;
+            if (value) _cycle = NoiseCycle.None;
+        }
+    }
 
-    /// <summary>The modes in the order the Mode button steps through them, for showing them side by side.</summary>
-    /// <param name="headsetCycles">Whether the headset's own firmware runs the cycle.</param>
-    public static IReadOnlyList<NoiseMode> Order(bool headsetCycles) => headsetCycles
-        ? [NoiseMode.Off, NoiseMode.Transparency, NoiseMode.Cancelling]
-        : [NoiseMode.Off, NoiseMode.Cancelling, NoiseMode.Transparency];
+    /// <summary>Gets the modes in the order the Mode button steps through them, for showing them side by side.</summary>
+    /// <remarks>One order, whichever of the app and the headset's firmware runs the cycle.</remarks>
+    public static IReadOnlyList<NoiseMode> Order { get; } = [NoiseMode.Off, NoiseMode.Transparency, NoiseMode.Cancelling];
+
+    /// <summary>Whether the headset's own firmware runs the Mode button's cycle, from the edit that adds it.</summary>
+    /// <param name="edit">The state of <see cref="FirmwareEdit.NoiseCycle"/>, as read from the headset's flash.</param>
+    /// <param name="lastKnown">What the flash last said, which stands while it gives no clear answer.</param>
+    /// <remarks>The flash cannot be read while the headset is off or being written, and the Mode button still works then.</remarks>
+    public static bool HeadsetCyclesFor(EditStatus edit, bool lastKnown) => edit switch
+    {
+        EditStatus.Installed => true,
+        EditStatus.NotInstalled or EditStatus.DoesNotFit => false,
+        _ => lastKnown,
+    };
 
     /// <summary>Sets the level noise cancellation comes back at, such as one a profile saved.</summary>
     public void SetBlocking(int level) => Blocking = Math.Clamp(level, LeastBlocking, 100);
@@ -102,13 +139,14 @@ public sealed class NoiseControl(int? blocking)
     };
 
     /// <summary>The mode a press of the Mode button moves on to in a cycle.</summary>
-    /// <remarks>Off moves on to noise cancellation in either cycle, as the headset's own press does.</remarks>
+    /// <remarks>Skipping off, a press while off goes to noise cancellation, as the headset's own press does.</remarks>
     public static NoiseMode Next(NoiseMode mode, NoiseCycle cycle) => (mode, cycle) switch
     {
-        (NoiseMode.Cancelling, _) => NoiseMode.Transparency,
-        (NoiseMode.Transparency, NoiseCycle.SkippingOff) => NoiseMode.Cancelling,
-        (NoiseMode.Transparency, _) => NoiseMode.Off,
-        _ => NoiseMode.Cancelling,
+        (NoiseMode.Off, NoiseCycle.SkippingOff) => NoiseMode.Cancelling,
+        (NoiseMode.Off, _) => NoiseMode.Transparency,
+        (NoiseMode.Transparency, _) => NoiseMode.Cancelling,
+        (NoiseMode.Cancelling, NoiseCycle.SkippingOff) => NoiseMode.Transparency,
+        _ => NoiseMode.Off,
     };
 
     /// <summary>Take in the headset's current values of the two keys.</summary>
@@ -126,7 +164,7 @@ public sealed class NoiseControl(int? blocking)
         _anc = anc;
         _level = level;
         if (Mode == NoiseMode.Cancelling) Blocking = level!.Value;
-        return pressed && Cycle != NoiseCycle.None && !HeadsetCycles && before is NoiseMode from ? Choose(Next(from, Cycle)) : [];
+        return pressed && Cycle != NoiseCycle.None && before is NoiseMode from ? Choose(Next(from, Cycle)) : [];
     }
 
     /// <summary>The writes that take the headset to a mode, in the order to send them.</summary>

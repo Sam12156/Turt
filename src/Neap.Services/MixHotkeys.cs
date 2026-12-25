@@ -1,3 +1,5 @@
+using Neap.Core.Mix;
+
 namespace Neap.Services;
 
 /// <summary>
@@ -53,15 +55,26 @@ public abstract class MixHotkeys : IHotkeys
         lock (_gate) return _trouble.GetValueOrDefault(which);
     }
 
+    public virtual string? Limit => null;
+
     public void Enable(bool enabled)
     {
         if (enabled == Enabled) return;
         if (enabled) Begin(); else End();
     }
 
+    public void Pause(bool paused)
+    {
+        if (!Enabled || paused == _paused) return;
+        _paused = paused;
+        if (paused) LetGo(); else Begin();
+    }
+
+    private bool _paused;
+
     /// <summary>
     /// Rebind one of them. Takes the lot again rather than the one, which is
-    /// simpler than asking a system to change a key it holds.
+    /// simpler than asking a system to change a key it holds. A pause ends here.
     /// </summary>
     public void Rebind(MixKey which, Shortcut shortcut)
     {
@@ -98,6 +111,7 @@ public abstract class MixHotkeys : IHotkeys
 
     private void Begin()
     {
+        _paused = false;
         Dictionary<MixKey, Shortcut> wanted;
         lock (_gate) wanted = new Dictionary<MixKey, Shortcut>(_keys);
 
@@ -115,6 +129,7 @@ public abstract class MixHotkeys : IHotkeys
     {
         if (!Enabled) return;
         Enabled = false;
+        _paused = false;
         LetGo();
         lock (_gate) _trouble.Clear();
         Changed?.Invoke();
@@ -133,7 +148,7 @@ public abstract class MixHotkeys : IHotkeys
             MixKey.TowardGame => now - Step,
             MixKey.TowardChat => now + Step,
             _ => 50,
-        }, "keyboard");
+        }, MixCause.Keys);
     }
 
     public void Dispose()

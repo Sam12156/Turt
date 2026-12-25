@@ -56,6 +56,9 @@ public sealed class ThemeContrastTests
         ("NeapTextBrush", "NeapButtonBrush", false, 4.5),
         ("NeapTextBrush", "NeapButtonHoverBrush", false, 4.5),
         ("NeapTextBrush", "NeapButtonPressedBrush", false, 4.5),
+        ("NeapTextBrush", "NeapInsetButtonBrush", false, 4.5),
+        ("NeapTextBrush", "NeapInsetButtonHoverBrush", false, 4.5),
+        ("NeapTextBrush", "NeapInsetButtonPressedBrush", false, 4.5),
         ("NeapTextBrush", "NeapTrackBrush", false, 4.5),
         ("NeapTextBrush", "NeapTrackHoverBrush", false, 4.5),
         ("NeapTextSecondaryBrush", "NeapButtonBrush", false, 4.5),
@@ -91,6 +94,8 @@ public sealed class ThemeContrastTests
         ("NeapToneCriticalBrush", "NeapPanelBrush", false, 4.5),
         // The charging bolt, a picture.
         ("NeapToneGoodBrush", "NeapPanelBrush", false, 3),
+        // Each parametric band's ring, the only edge its point has.
+        .. Enumerable.Range(1, 10).Select(band => ($"NeapBand{band}Brush", "NeapPanelBrush", false, 3.0)),
     ];
 
     private static readonly string[] ThemeNames = ["Dark", "Light"];

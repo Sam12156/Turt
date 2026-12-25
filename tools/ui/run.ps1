@@ -36,7 +36,9 @@ param(
     [string]$Parts = '',
     [int]$TimeoutSeconds = 600,
     [switch]$Inside,
-    [switch]$NoPublish
+    [switch]$NoPublish,
+    # Anything more, such as a check's own -Theme, is passed on to the check.
+    [Parameter(ValueFromRemainingArguments)][string[]]$Rest = @()
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -45,7 +47,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 # at a time, so they never overlap.
 if ($Check -eq 'all') {
     $worst = 0
-    foreach ($name in 'banner', 'notes', 'settings', 'profiles', 'mini') {
+    foreach ($name in 'banner', 'notes', 'settings', 'profiles', 'lists', 'mini', 'overlay', 'parametric-screen', 'parametric-presets', 'parametric-home', 'parametric-follow', 'parametric-on', 'firmware') {
         Write-Host "### $name"
         # A check that stops on an error fails, and the next one still runs.
         try { & $PSCommandPath $name -TimeoutSeconds $TimeoutSeconds; $code = $LASTEXITCODE }
@@ -97,7 +99,7 @@ if (-not $Inside) {
         New-Item -ItemType Directory -Force -Path $logs | Out-Null
         $log = Join-Path $logs "$Check.txt"
         Remove-Item $log -ErrorAction SilentlyContinue
-        $extra = if ($Parts) { " -Parts $Parts" } else { '' }
+        $extra = $(if ($Parts) { " -Parts $Parts" } else { '' }) + $(if ($Rest.Count) { ' ' + ($Rest -join ' ') } else { '' })
         $command = 'cmd /c powershell -NoProfile -ExecutionPolicy Bypass -File "{0}" {1}{2} -Inside > "{3}" 2>&1' -f $PSCommandPath, $Check, $extra, $log
         $started = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $command }
         if ($started.ReturnValue -ne 0) { throw "could not start the check outside the package ($($started.ReturnValue))" }
@@ -116,8 +118,11 @@ if (-not $Inside) {
         }
         if ($null -eq $code) {
             Write-Host "the check had not finished after $TimeoutSeconds s; stopping it"
-            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'ui\\run.ps1.* -Inside' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-            Get-CimInstance Win32_Process -Filter "Name='Neap.Desktop.exe'" | Where-Object { $_.CommandLine -match '--pretend' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+            # Only this folder's own run and the copies it built, never another
+            # checkout's check or the person's own copy.
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($PSCommandPath) -and $_.CommandLine -match ' -Inside' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+            $built = Join-Path $root 'src'
+            Get-CimInstance Win32_Process -Filter "Name='Neap.Desktop.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($built, [StringComparison]::OrdinalIgnoreCase) -and $_.CommandLine -match '--pretend' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
             exit 2
         }
         Write-Host "(log: $log)"
@@ -126,11 +131,16 @@ if (-not $Inside) {
 }
 
 try {
-    if ($Parts) { & $script -Parts $Parts } else { & $script }
+    $passed = @{}
+    for ($i = 0; $i + 1 -lt $Rest.Count; $i += 2) { $passed[$Rest[$i].TrimStart('-')] = $Rest[$i + 1] }
+    if ($Parts) { $passed['Parts'] = $Parts }
+    & $script @passed
     $code = $LASTEXITCODE
 }
 catch {
     Write-Host "  FAIL  the check stopped: $_" -ForegroundColor Red
+    # Where, as the calls that led there, since a shared helper is often the line that failed.
+    foreach ($line in $_.ScriptStackTrace -split "`n") { Write-Host "        $line" }
     $code = 1
 }
 Write-Host "== finished, exit $code"

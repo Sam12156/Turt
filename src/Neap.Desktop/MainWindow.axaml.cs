@@ -49,8 +49,8 @@ public partial class MainWindow : Window
         Title = title;
 
         // A script driving a practice run while somebody works opens it
-        // without taking the keyboard from them.
-        if (Pretend.Behind) ShowActivated = false;
+        // behind their windows, without taking the keyboard from them.
+        WindowBehind.Keep(this);
 
         Activated += (_, _) => WindowPresence.Set(this, true);
         Deactivated += (_, _) => WindowPresence.Set(this, false);
@@ -76,9 +76,33 @@ public partial class MainWindow : Window
         DrawOwnTitleBar();
 
         FirmwareSettingChanged();
+        AppServices.Headset.StatusChanged += _ => FirmwareSettingChanged();
         Open(Pretend.Page ?? "home");
         StartTray();
+        MixOverlayWindow.Watch();
         AddHandler(KeyDownEvent, OnPlaceKey, RoutingStrategies.Tunnel);
+        TakeoverLayer.HeldChanged += OnHeld;
+    }
+
+    private IInputElement? _focusBeforeHeld;
+
+    /// <summary>Switches the rest of the window off while work is held over it, and on again after.</summary>
+    /// <remarks>
+    /// Off, the menu and the page take no clicks or keys, so Tab stays on the
+    /// work, and the window's own close is greyed, as closing it would hide
+    /// the work under way. The keyboard focus goes back where it was, or to
+    /// the menu when that can no longer take it.
+    /// </remarks>
+    private void OnHeld(bool held)
+    {
+        AppLog.Write(held ? "window: work under way over the whole window" : "window: the work over the window was closed");
+        if (held) _focusBeforeHeld = FocusManager?.GetFocusedElement();
+        Rail.IsEnabled = !held;
+        WindowClose.Allow(this, !held);
+        if (held) return;
+        if (_focusBeforeHeld is InputElement { IsEffectivelyEnabled: true, IsEffectivelyVisible: true } before) before.Focus();
+        else (Places.SelectedItem as NavItem ?? Foot.SelectedItem as NavItem)?.Focus();
+        _focusBeforeHeld = null;
     }
 
     /// <summary>
@@ -106,20 +130,25 @@ public partial class MainWindow : Window
     /// <summary>Puts the Firmware page in the menu when it is asked for in Settings, and takes it out when it is not.</summary>
     /// <remarks>
     /// Taken out of the list rather than hidden: the list's panel shows every
-    /// item it lays out, whatever the item says. Never shown in a release
-    /// without firmware edits (<see cref="Core.Firmware.FirmwareEdit.Released"/>),
-    /// except to a pretend run asked to open it, so a picture of it can be taken.
+    /// item it lays out, whatever the item says. Shown only where edits are
+    /// offered for the headset connected or last seen
+    /// (<see cref="FirmwareEditService.Offered"/>), so it follows the headset
+    /// as it connects and stays for one that no longer starts, except to a
+    /// pretend run asked to open it, so a picture of it can be taken.
     /// </remarks>
     public void FirmwareSettingChanged()
     {
-        bool wanted = (Core.Firmware.FirmwareEdit.Released && AppSettings.Current.ShowFirmwareEdits)
+        bool wanted = (AppServices.Firmware.Offered && AppSettings.Current.ShowFirmwareEdits)
             || (Pretend.Active && Pretend.Page == "firmware");
         bool listed = Places.Items.Contains(FirmwareNav);
         if (wanted && !listed) Places.Items.Add(FirmwareNav);
         else if (!wanted && listed) Places.Items.Remove(FirmwareNav);
     }
 
-    /// <summary>Opens the page with this tag, and marks its place in the rail.</summary>
+    /// <summary>Gets whether the Firmware page is in the menu.</summary>
+    public bool FirmwareListed => Places.Items.Contains(FirmwareNav);
+
+    /// <summary>Opens the page with this tag, and marks its place in the rail; not while work is held over the window.</summary>
     /// <returns>Whether there is a page with that tag.</returns>
     public bool Open(string page)
     {
@@ -127,7 +156,8 @@ public partial class MainWindow : Window
             foreach (var item in rail.Items.OfType<NavItem>())
                 if (item.Page == page)
                 {
-                    rail.SelectedItem = item;
+                    if (TakeoverLayer.Held) AppLog.Write($"window: {page} not opened, as work is under way over the window");
+                    else rail.SelectedItem = item;
                     return true;
                 }
         AppLog.Write($"no page with the tag {page}: stayed where it was");
@@ -218,7 +248,7 @@ public partial class MainWindow : Window
         FitRail(Bounds.Width);
         if (Pretend.Active)
             Pretend.Drives(move => PretendFocus.Move(this, move), page => Dispatcher.UIThread.Invoke(() => Open(page)),
-                () => Dispatcher.UIThread.Invoke(() => { if (_mini is null) ToggleMini(null); }), PretendPress.Press);
+                () => Dispatcher.UIThread.Invoke(() => { if (_mini is null) ToggleMini(null); }), PretendPress.Press, PretendPress.Act, PretendColours.At, PretendPicture.Save, top => Dispatcher.UIThread.Invoke(() => ScrollPage(top)));
         if (Pretend.Snapshot is { } file) _ = SaveAndExit(file);
 
         // A launch at sign-in lives in the notification area rather than open
@@ -229,6 +259,16 @@ public partial class MainWindow : Window
             if (TrayAvailability.Exists) HideToTray();
             else WindowState = WindowState.Minimized;
         }
+    }
+
+    /// <summary>Scrolls the page open to its top, or down by most of the window, for a pretend run's script; says whether it moved.</summary>
+    private bool ScrollPage(bool top)
+    {
+        if (Body.Content is not Visual page || page.GetVisualDescendants().OfType<PageView>().FirstOrDefault() is not { Scroller: { } scroller }) return false;
+        var before = scroller.Offset;
+        double y = top ? 0 : Math.Min(scroller.Offset.Y + (scroller.Viewport.Height * 0.8), scroller.Extent.Height - scroller.Viewport.Height);
+        scroller.Offset = new Vector(scroller.Offset.X, Math.Max(0, y));
+        return scroller.Offset != before;
     }
 
     /// <summary>A pretend run's picture of the window, once the headset has answered and the screens have settled.</summary>
@@ -244,9 +284,16 @@ public partial class MainWindow : Window
         var size = new PixelSize((int)Bounds.Width, (int)Bounds.Height);
         using var picture = new RenderTargetBitmap(size, new Vector(96, 96));
         picture.Render(this);
-        picture.Save(file, new PngBitmapEncoderOptions());
-        AppLog.Write($"saved a picture of the window to {file}");
         _quitting = true;
+        try { picture.Save(file, new PngBitmapEncoderOptions()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // Exits all the same, and says it failed, so a script waiting for it is not left waiting.
+            AppLog.Write($"could not save a picture of the window to {file}: {ex.Message}");
+            Shutdown(1);
+            return;
+        }
+        AppLog.Write($"saved a picture of the window to {file}");
         Close();
     }
 }

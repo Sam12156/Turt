@@ -100,6 +100,16 @@ public class RecordingTests
     }
 
     [Fact]
+    public void ALoudnessWriteIsKeptByName()
+    {
+        var recording = new Recording("Neap", "10");
+        recording.Began(At(Start, Values()));
+        recording.Wrote(Start.AddSeconds(1), new WriteAttempt(0, "-6 dB", null, Name: "loudness_level"));
+
+        Assert.Matches(@"^14:32:01\.0  write\s+loudness_level\s+-6 dB$", Section(Written(recording), "During")[0]);
+    }
+
+    [Fact]
     public void ASlotThatGaveNoAnswerIsNotCalledEmpty()
     {
         var recording = new Recording("Neap", "10");
@@ -109,6 +119,18 @@ public class RecordingTests
 
         Assert.Contains("  1  no answer", text, StringComparison.Ordinal);
         Assert.DoesNotContain("  1  empty", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASlotThatDidNotParseIsNotCalledEmpty()
+    {
+        var recording = new Recording("Neap", "10");
+        recording.Began(At(Start, Values()) with { Transmitters = [Transmitters.Describe(3, Json("\"garbled\""))] });
+
+        string text = Written(recording);
+
+        Assert.Contains("  3  did not parse", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("  3  empty", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -136,6 +158,28 @@ public class RecordingTests
     }
 
     [Fact]
+    public void TwoDevicesWithOneNameAreEachNotedOnlyWhenTheirOwnLevelChanges()
+    {
+        var recording = new Recording("Neap", "10");
+        recording.Began(At(Start, Values()));
+        var first = Sound.Devices[0];
+        var second = first with { Percent = 70 };
+        SoundSurvey With(SoundDevice one, SoundDevice two) => Sound with { Devices = [one, two] };
+
+        recording.Sampled(Start.AddSeconds(1), With(first, second));
+        recording.Sampled(Start.AddSeconds(2), With(first, second));
+        recording.Sampled(Start.AddSeconds(3), With(first, second with { Percent = 71 }));
+        recording.Sampled(Start.AddSeconds(4), With(first, second with { Percent = 71 }));
+
+        string[] during = Section(Written(recording), "During");
+
+        Assert.Equal(3, during.Length);
+        Assert.Contains("45%", during[0], StringComparison.Ordinal);
+        Assert.Contains("70%", during[1], StringComparison.Ordinal);
+        Assert.Contains("71%", during[2], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnHourOfSteadyLevelsFitsWithRoomToSpare()
     {
         var recording = new Recording("Neap", "10");
@@ -159,7 +203,24 @@ public class RecordingTests
         });
 
         Assert.Contains(Section(Written(recording), "During"),
-            l => l.Contains("default  output Multimedia     Speakers (Realtek)  [not the headset]", StringComparison.Ordinal));
+            l => l.Contains("default  output Multimedia     another device", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ADefaultThatIsNotTheHeadsetIsNotNamed()
+    {
+        var other = Sound with { Defaults = [new(true, "Multimedia", "Sam's AirPods", "")] };
+        var recording = new Recording("Neap", "10");
+        recording.Began(At(Start, Values(), other));
+        recording.Sampled(Start.AddSeconds(1), Sound);
+        recording.Sampled(Start.AddSeconds(2), other);
+        recording.Ended(At(Start.AddSeconds(3), Values(), other));
+
+        string text = Written(recording);
+
+        Assert.DoesNotContain("Sam", text, StringComparison.Ordinal);
+        Assert.Contains("output Multimedia     another device", text, StringComparison.Ordinal);
+        Assert.Contains("output Multimedia     Headset (Charging Dock)  [", text, StringComparison.Ordinal);
     }
 
     [Fact]

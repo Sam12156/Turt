@@ -17,8 +17,10 @@
         The menu and the page each run the window's full height, so the edge
         between them reaches the top. The title bar's row is the page
         column's first row, with the status in it; the menu's mark sits in the
-        same row on the left.
+        same row on the left. Work that must not be left part way covers it
+        all (Takeover).
     -->
+    <Panel>
     <SplitView
         x:Name="Rail"
         CompactPaneLength="52"
@@ -76,6 +78,7 @@
                 <!-- Settings sits apart at the foot, as the Windows app has it. -->
                 <ListBox
                     x:Name="Foot"
+                    loc:Uid.Value="Main_Foot"
                     Background="Transparent"
                     DockPanel.Dock="Bottom">
                     <c:NavItem
@@ -83,7 +86,10 @@
                         Icon="{StaticResource IconSettings}"
                         Page="settings" />
                 </ListBox>
-                <ListBox x:Name="Places" Background="Transparent">
+                <ListBox
+                    x:Name="Places"
+                    loc:Uid.Value="Main_Places"
+                    Background="Transparent">
                     <c:NavItem
                         loc:Uid.Value="Main_NavHome"
                         Icon="{StaticResource IconHome}"
@@ -160,4 +166,6 @@
             </Grid>
         </Border>
     </SplitView>
+    <c:Takeover x:Name="TakeoverLayer" />
+    </Panel>
 </Window>

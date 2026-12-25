@@ -17,9 +17,11 @@ namespace Neap.Desktop.Controls;
 /// is <see cref="RoutingStory"/>'s.
 /// </para>
 /// <para>
-/// It opens the system's own sound settings. The app changes the default
-/// device itself only while its switch for that is on; see
-/// <see cref="SoundFollowsHeadset"/>.
+/// On Windows it makes the choices it names, as Windows 11's Settings app
+/// cannot choose the device for calls; if Windows refuses one, or on Linux,
+/// it opens the system's own sound settings instead.
+/// The app also moves the default devices with the headset while its
+/// switch for that is on; see <see cref="SoundFollowsHeadset"/>.
 /// </para>
 /// </remarks>
 public sealed class RoutingNotice : Notice
@@ -30,15 +32,32 @@ public sealed class RoutingNotice : Notice
     public static readonly StyledProperty<bool> MicrophoneProperty =
         AvaloniaProperty.Register<RoutingNotice, bool>(nameof(Microphone), defaultValue: true);
 
+    private IReadOnlyList<DefaultChoice> _choices = [];
+
     public RoutingNotice()
     {
         Severity = Severity.Warning;
-        ActionText = Strings.Get("Routing_OpenSoundSettings");
-        ActionInvoked += (_, _) =>
+        ActionInvoked += async (_, _) => await Act();
+    }
+
+    private async Task Act()
+    {
+        var choices = _choices;
+        if (choices.Count > 0)
         {
-            try { SystemTools.OpenSoundSettings(); }
-            catch (Exception ex) { AppLog.Write($"could not open the sound settings: {ex.Message}"); }
-        };
+            try
+            {
+                if (await Task.Run(() => SystemTools.SetDefaults(choices)))
+                {
+                    AppLog.Write($"routing: made {string.Join(", ", choices)} the system's default");
+                    return;
+                }
+                AppLog.Write("routing: Windows did not take every default, so its sound settings are opened");
+            }
+            catch (Exception ex) { AppLog.Write($"routing: could not set the system's defaults, so its sound settings are opened: {ex.Message}"); }
+        }
+        try { SystemTools.OpenSoundSettings(); }
+        catch (Exception ex) { AppLog.Write($"could not open the sound settings: {ex.Message}"); }
     }
 
     protected override Type StyleKeyOverride => typeof(Notice);
@@ -79,7 +98,8 @@ public sealed class RoutingNotice : Notice
 
     private void Paint()
     {
-        var story = RoutingStory.Of(AppServices.Headset.Status, AppServices.AudioRoute, Sound, Microphone);
+        var story = RoutingStory.Of(AppServices.Headset.Status, AppServices.AudioRoute, Sound, Microphone,
+            chosenForYou: OperatingSystem.IsWindows());
         if (story is null)
         {
             IsOpen = false;
@@ -88,6 +108,8 @@ public sealed class RoutingNotice : Notice
 
         Title = story.Title;
         Message = story.Message;
+        _choices = OperatingSystem.IsWindows() ? story.Choices : [];
+        ActionText = Strings.Get(_choices.Count > 0 ? "Routing_ChooseForMe" : "Routing_OpenSoundSettings");
         IsOpen = true;
     }
 }

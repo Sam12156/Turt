@@ -36,9 +36,10 @@
                 <ControlTemplate>
                     <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
                         <Grid>
+                            <!-- The focus mark of every control, drawn inside the item, as the items sit too close for one outside. -->
                             <Border x:Name="Ring" CornerRadius="{TemplateBinding CornerRadius}"
-                                    BorderThickness="2" IsHitTestVisible="False" IsVisible="False"
-                                    BorderBrush="{DynamicResource SystemAccentColorLight2}" />
+                                    BorderThickness="{StaticResource NeapFocusRingWidth}" IsHitTestVisible="False" IsVisible="False"
+                                    BorderBrush="{DynamicResource NeapTextBrush}" />
                             <Border x:Name="Marker" Width="3" Height="18" CornerRadius="2"
                                     HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="False"
                                     Background="{DynamicResource NeapGameTextBrush}" />
@@ -119,6 +120,15 @@
     </Styles.Resources>
 
     <!--
+        A list box beside a row's name is one width on every page, so the boxes
+        in stacked rows line up. A setting row holds its control in a grid with
+        the dash it shows in its place.
+    -->
+    <Style Selector="c|SettingsCard > ComboBox, c|SettingsCard > Grid > ComboBox">
+        <Setter Property="MinWidth" Value="{StaticResource NeapRowControlWidth}" />
+    </Style>
+
+    <!--
         Neap's own look, the same on every system. The values come from
         Tokens.axaml; these styles say where they go.
     -->
@@ -149,6 +159,11 @@
     <Style Selector="Window.touch Button, Window.touch ToggleButton, Window.touch ComboBox, Window.touch ListBoxItem">
         <Setter Property="FontSize" Value="{StaticResource NeapFontBodyTouch}" />
     </Style>
+    <!-- A finger needs the larger target an icon alone would otherwise not give. -->
+    <Style Selector="Window.touch Button.iconbutton">
+        <Setter Property="Width" Value="{StaticResource NeapTargetTouch}" />
+        <Setter Property="Height" Value="{StaticResource NeapTargetTouch}" />
+    </Style>
     <Style Selector="Window.touch c|NavItem">
         <Setter Property="Height" Value="{StaticResource NeapNavItemHeightTouch}" />
     </Style>
@@ -168,10 +183,6 @@
     <Style Selector="TextBlock.cardtitle">
         <Setter Property="FontSize" Value="{StaticResource NeapFontCardTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <!-- A switch takes a click over the whole of its box, not only the part that is drawn. -->
-    <Style Selector="ToggleSwitch">
-        <Setter Property="Background" Value="Transparent" />
     </Style>
     <!-- The page, a step above the rail it sits beside, edged on the side that meets the rail; the bar above has its own edge. -->
     <Style Selector="Border.pagebody">
@@ -229,21 +240,126 @@
         <Setter Property="CornerRadius" Value="{StaticResource NeapRadiusCardTop}" />
     </Style>
 
-    <!-- A list in a flyout, such as the profile bar's or spatial sound's, sits on the flyout's own colour like a drop-down's: nothing behind its items, and only the chosen one filled. -->
+    <!--
+        A list in a flyout, such as the profile bar's or the chat apps', sits on
+        the flyout's own colour with a list box's rows: padded and rounded,
+        tinted when pointed at, and the chosen ones tinted and marked. The
+        marker is drawn in the row itself, as in a list box's, so a list of plain
+        words has it too.
+    -->
+    <!-- A flyout of settings cards, wider than the toolkit's cap so a switch sits beside its name. -->
+    <Style Selector="FlyoutPresenter.settings">
+        <Setter Property="MaxWidth" Value="560" />
+    </Style>
     <Style Selector="FlyoutPresenter ListBox">
         <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="FlyoutPresenter ListBoxItem">
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="16,8,12,8" />
+        <Setter Property="Margin" Value="0,1" />
+        <Setter Property="CornerRadius" Value="{StaticResource NeapRadiusInset}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <ContentPresenter
+                        Name="PART_ContentPresenter"
+                        Padding="{TemplateBinding Padding}"
+                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        Content="{TemplateBinding Content}"
+                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                        CornerRadius="{TemplateBinding CornerRadius}"
+                        Foreground="{TemplateBinding Foreground}" />
+                    <Border
+                        Name="PART_Marker"
+                        Width="3"
+                        Height="16"
+                        Margin="4,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource NeapAccentFillBrush}"
+                        CornerRadius="{StaticResource NeapRadiusTag}"
+                        IsHitTestVisible="False"
+                        IsVisible="False" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
     </Style>
-    <Style Selector="FlyoutPresenter ListBoxItem:selected">
-        <Setter Property="Background" Value="{DynamicResource NeapSelectedBrush}" />
+    <Style Selector="FlyoutPresenter ListBoxItem:selected /template/ Border#PART_Marker">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="FlyoutPresenter ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NeapPresetHoverBrush}" />
+    </Style>
+    <Style Selector="FlyoutPresenter ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NeapPresetSelectedBrush}" />
+    </Style>
+
+    <!--
+        A list box's rows: the Bands preset list's padding and rounded rows, and
+        its marker on the chosen row, drawn in the row itself so every list box
+        has it, plain words or not; the colours are Fluent's own keys
+        (FluentKeys).
+    -->
+    <Style Selector="ComboBoxItem">
+        <Setter Property="Padding" Value="16,8,12,8" />
+        <Setter Property="Margin" Value="4,1" />
+        <Setter Property="CornerRadius" Value="{StaticResource NeapRadiusInset}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <ContentPresenter
+                        Name="PART_ContentPresenter"
+                        Padding="{TemplateBinding Padding}"
+                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        Content="{TemplateBinding Content}"
+                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                        CornerRadius="{TemplateBinding CornerRadius}"
+                        Foreground="{TemplateBinding Foreground}" />
+                    <Border
+                        Name="PART_Marker"
+                        Width="3"
+                        Height="16"
+                        Margin="4,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource NeapAccentFillBrush}"
+                        CornerRadius="{StaticResource NeapRadiusTag}"
+                        IsHitTestVisible="False"
+                        IsVisible="False" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ComboBoxItem:selected /template/ Border#PART_Marker">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <!-- A rule between groups of rows: a row of its own, only as tall as its line and the space around it. -->
+    <Style Selector="ComboBoxItem.rule">
+        <Setter Property="Padding" Value="12,4" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <!-- While its list is open, the box says so: an accent edge, and its arrow turned up. -->
+    <Style Selector="ComboBox:dropdownopen /template/ Border#Background">
+        <Setter Property="BorderBrush" Value="{DynamicResource NeapAccentFillBrush}" />
+    </Style>
+    <Style Selector="ComboBox:dropdownopen /template/ PathIcon#DropDownGlyph">
+        <Setter Property="RenderTransform" Value="rotate(180deg)" />
     </Style>
 
     <!-- A button that is only a picture: as high as every other button, and as wide. -->
     <Style Selector="Button.iconbutton">
-        <Setter Property="Width" Value="40" />
-        <Setter Property="Height" Value="40" />
+        <Setter Property="Width" Value="{StaticResource NeapControlHeight}" />
+        <Setter Property="Height" Value="{StaticResource NeapControlHeight}" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
@@ -256,6 +372,33 @@
         <Setter Property="CornerRadius" Value="{StaticResource NeapRadiusInset}" />
         <Setter Property="Padding" Value="12" />
         <Setter Property="Margin" Value="32,0,0,0" />
+    </Style>
+
+    <!--
+        A row of a list set into a card, such as a backup: one fill step above
+        the card, with no hover, as the row itself is not a control. High
+        contrast draws its edge, as the fill steps are gone there.
+    -->
+    <Style Selector="Border.insetrow">
+        <Setter Property="Background" Value="{DynamicResource NeapInsetBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NeapCardStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource NeapRadiusInset}" />
+        <Setter Property="Padding" Value="{StaticResource NeapPaddingRow}" />
+    </Style>
+
+    <!--
+        A button in an inset row steps up from the inset, not from the card,
+        so it stays one gentle step from the surface it sits on.
+    -->
+    <Style Selector="Border.insetrow Button">
+        <Setter Property="Background" Value="{DynamicResource NeapInsetButtonBrush}" />
+        <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NeapInsetButtonHoverBrush}" />
+        </Style>
+        <Style Selector="^:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NeapInsetButtonPressedBrush}" />
+        </Style>
     </Style>
 
     <!-- A panel as quiet as a row of settings: the same corners and padding. -->
@@ -316,6 +459,35 @@
     </Style>
     <Style Selector="Ellipse.critical">
         <Setter Property="Fill" Value="{DynamicResource NeapToneCriticalBrush}" />
+    </Style>
+    <!-- A step under way: in progress is the accent's, as an indicator with no text on it. -->
+    <Style Selector="Ellipse.accent">
+        <Setter Property="Fill" Value="{DynamicResource NeapAccentTextBrush}" />
+    </Style>
+
+    <!--
+        A state shown as a word with its dot, such as an edit's Active or
+        Factory: a soft fill one step from the card, fully round, with no
+        accent, as the dot carries the tone. High contrast keeps an outline,
+        as the fill steps are gone there.
+    -->
+    <Style Selector="Border.chip">
+        <Setter Property="Background" Value="{DynamicResource NeapInsetBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NeapCardStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource NeapRadiusFull}" />
+        <Setter Property="Padding" Value="{StaticResource NeapPaddingChip}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.chip TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource NeapFontCaption}" />
+        <Setter Property="Foreground" Value="{DynamicResource NeapTextBrush}" />
+    </Style>
+
+    <!-- What explains a check box, set under its words rather than its box. -->
+    <Style Selector="StackPanel.checkdetail">
+        <Setter Property="Margin" Value="{StaticResource NeapCheckIndent}" />
+        <Setter Property="Spacing" Value="{StaticResource NeapSpaceXS}" />
     </Style>
 
     <!-- A notice: outlined in the tone it speaks in, with an icon that says the same. -->
@@ -380,14 +552,5 @@
         <Setter Property="Width" Value="24" />
         <Setter Property="Height" Value="24" />
         <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
-    </Style>
-    <!-- A chooser's arrow: a row's icon, and in the mini panel the size of its tiles' arrows, so its rows read as one set. After the icons, which it overrides. -->
-    <Style Selector="PathIcon.choicearrow">
-        <Setter Property="Width" Value="{StaticResource NeapIconRow}" />
-        <Setter Property="Height" Value="{StaticResource NeapIconRow}" />
-    </Style>
-    <Style Selector="Window.mini PathIcon.choicearrow">
-        <Setter Property="Width" Value="12" />
-        <Setter Property="Height" Value="12" />
     </Style>
 </Styles>

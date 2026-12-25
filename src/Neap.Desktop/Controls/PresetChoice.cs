@@ -1,185 +1,203 @@
-using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
+using Avalonia.Threading;
 using Neap.Core.Connection;
 using Neap.Core.Presets;
-using Path = Avalonia.Controls.Shapes.Path;
 
 namespace Neap.Desktop.Controls;
 
 /// <summary>
-/// A button that names the game equaliser's preset and opens the presets to
-/// pick another, each with its curve beside it.
+/// A <see cref="ComboBox"/> that names the game equaliser's preset and lists
+/// the presets to pick another, each with its curve beside it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// It names the preset the headset is on, or, for a curve moved since, the
-/// preset it came from as edited. A preset made from adjustments is marked.
+/// It names the preset in use, in whichever mode, with the Edited tag for a
+/// curve moved since. Where Neap offers the parametric equaliser it lists the
+/// headset's ten-band presets and Neap's parametric ones under their own
+/// headings, as <see cref="PresetPickerLook"/> decides; choosing one of the
+/// other kind moves to its mode. With no parametric preset saved, it says so
+/// and lists the way to the equaliser, where one is saved. The rows are
+/// <see cref="ChoiceList"/>'s, so a preset the person saved can be deleted
+/// from here as from every list.
 /// </para>
 /// <para>
-/// It is disabled, with a dash, until the presets have been read from the
-/// headset: ten reads, one per custom slot, so they are read once and kept.
+/// The ten-band presets are read from the headset once, ten reads, one per
+/// custom slot, and kept. It is disabled, with a dash, until they have been
+/// read, unless the Parametric mode, which needs no read, is in use.
 /// </para>
 /// </remarks>
-public sealed class PresetChoice : Button
+public sealed class PresetChoice : ComboBox
 {
-    private const double ListCurveWidth = 72, ListCurveHeight = 22;
+    /// <summary>The tag of the row that leads to the equaliser.</summary>
+    private static readonly object EqualiserRow = new();
 
-    private readonly TextBlock _name = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly Border _tag = ParametricMark();
-    private readonly ListBox _list = new() { MinWidth = 260 };
-    private bool _painting;
+    private readonly ChoiceList _choices;
+
+    /// <summary>What the list holds, so it is filled again only when that changes.</summary>
+    private string? _listed;
 
     public PresetChoice()
     {
         IsEnabled = false;
-        _name.Text = Strings.Get("Reading_None");
-        _tag.IsVisible = false;
-        Localization.Uid.SetValue(_list, "Quick_PresetList");
-        Flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight, Content = _list };
-        HorizontalContentAlignment = HorizontalAlignment.Stretch;
-
-        // Sized by the theme rather than here, so the mini panel can give it its tiles' size.
-        var chevron = new PathIcon { Data = (Geometry)Application.Current!.FindResource("IconChevronDown")!, Classes = { "choicearrow" } };
-        AutomationProperties.SetAccessibilityView(chevron, AccessibilityView.Raw);
-        Grid.SetColumn(_tag, 1);
-        Grid.SetColumn(chevron, 2);
-        Content = new Grid
+        PlaceholderText = Strings.Get("Reading_None");
+        _choices = new ChoiceList(this);
+        _choices.Chosen += async chosen =>
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
-            ColumnSpacing = Space.S,
-            Children = { _name, _tag, chevron },
+            if (chosen == EqualiserRow) EqualiserAsked?.Invoke();
+            else if (chosen is ParametricPreset parametric) AppServices.Parametric.Use(parametric.Shape);
+            else if (chosen is Preset preset)
+            {
+                // Out of the Parametric mode first, so the preset's gains are not put on the parametric bands.
+                if (ParametricListed && ParametricService.Active) AppServices.Parametric.UseBands(preset.Bands);
+                await AppServices.Presets.Select(Bank.Game, preset);
+            }
+            Paint();
         };
-
-        _list.SelectionChanged += async (_, _) =>
+        _choices.Deleted += async deleted =>
         {
-            if (_painting || _list.SelectedItem is not ListBoxItem { Tag: Preset preset }) return;
-            Flyout?.Hide();
-            await AppServices.Presets.Select(Bank.Game, preset);
-            PaintPreset();
+            if (deleted is ParametricPreset parametric) AppServices.Parametric.Delete(parametric.Name);
+            else if (deleted is Preset preset && await AppServices.Presets.Delete(Bank.Game, preset.Name) is { } trouble)
+                await ProfileDialogs.Complain(this, Strings.Get("Equaliser_CouldNotDelete"), trouble);
+            Paint();
         };
     }
 
-    protected override Type StyleKeyOverride => typeof(Button);
+    /// <summary>The way to the equaliser was asked for, from the Parametric mode with no preset saved.</summary>
+    public event Action? EqualiserAsked;
+
+    protected override Type StyleKeyOverride => typeof(ComboBox);
 
     protected override async void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
-        AppServices.Headset.Changed += PaintPreset;
+        AppServices.Headset.Changed += Paint;
         AppServices.Headset.StatusChanged += OnStatus;
+        AppServices.Parametric.Changed += Paint;
+        AppServices.Parametric.ShapeChanged += OnShapeChanged;
+        Paint();
         await LoadPresets();
     }
 
     protected override void OnUnloaded(RoutedEventArgs e)
     {
         base.OnUnloaded(e);
-        AppServices.Headset.Changed -= PaintPreset;
+        AppServices.Headset.Changed -= Paint;
         AppServices.Headset.StatusChanged -= OnStatus;
+        AppServices.Parametric.Changed -= Paint;
+        AppServices.Parametric.ShapeChanged -= OnShapeChanged;
     }
 
-    /// <summary>Reads the presets again when a headset that was away comes back.</summary>
+    /// <summary>Repaints for a shape a profile put on, which can come from another thread.</summary>
+    private void OnShapeChanged() => Dispatcher.UIThread.Post(Paint);
+
+    /// <summary>Repaints for the headset that came or went, and reads the presets of one that came back.</summary>
     private async void OnStatus(HeadsetStatus status)
     {
-        if (status.Link == Link.Connected && AppServices.Presets.State(Bank.Game) is null) await LoadPresets();
+        Paint();
+        if (status.Link == Link.Connected) await LoadPresets();
     }
 
-    /// <summary>Lists the presets, reading them from the headset the first time.</summary>
+    /// <summary>Reads the ten-band presets from the headset, unless they have been read.</summary>
     private async Task LoadPresets()
     {
-        if (AppServices.Presets.State(Bank.Game) is null)
+        if (AppServices.Presets.State(Bank.Game) is not null || AppServices.Headset.Status.Link != Link.Connected) return;
+        try { await AppServices.Presets.Load(Bank.Game); }
+        catch (Exception ex)
         {
-            if (AppServices.Headset.Status.Link != Link.Connected) return;
-            try { await AppServices.Presets.Load(Bank.Game); }
-            catch (Exception ex)
-            {
-                // Stays disabled; the header says the headset is not answering.
-                AppLog.Write($"could not read the game equaliser's presets for a quick choice: {ex.Message}");
-                return;
-            }
+            // Stays disabled; the header says the headset is not answering.
+            AppLog.Write($"could not read the game equaliser's presets for a quick choice: {ex.Message}");
+            return;
         }
-        if (AppServices.Presets.State(Bank.Game) is not { } state) return;
+        Paint();
+    }
 
-        _painting = true;
-        try
+    /// <summary>Whether Parametric's presets are listed: only while it is turned on, for a headset whose bands can be set live.</summary>
+    /// <remarks>
+    /// Turned off, by the person or by Swarm II resetting the equaliser, a
+    /// parametric preset chosen here would go onto the stock bands without the
+    /// Equaliser page's confirmation, and the list would name Parametric as in
+    /// use while the headset plays the ten bands.
+    /// </remarks>
+    private static bool ParametricListed => PresetPickerLook.List(
+        ParametricService.Offered && AppSettings.Current.ParametricOn,
+        AppServices.Headset.Model is { HasParametricBands: true }) == PickerList.BandsAndParametric;
+
+    /// <summary>Names the preset in use, and lists every preset to pick another.</summary>
+    private void Paint()
+    {
+        bool both = ParametricListed;
+        bool parametric = both && ParametricService.Active;
+        var bands = AppServices.Presets.State(Bank.Game);
+        if (bands is null && !parametric)
         {
-            _list.Items.Clear();
-            foreach (var preset in state.Presets)
-                _list.Items.Add(Item(preset));
+            IsEnabled = false;
+            PlaceholderText = Strings.Get("Reading_None");
+            AutomationProperties.SetItemStatus(this, PlaceholderText);
+            return;
         }
-        finally { _painting = false; }
+
         IsEnabled = true;
-        PaintPreset();
-    }
+        var rows = new List<Choice>();
+        var key = new System.Text.StringBuilder();
+        (string? Name, bool Edited) shown = (null, false);
 
-    /// <summary>A preset in the list: its name, marked when it was made from adjustments, and its curve beside it.</summary>
-    private static ListBoxItem Item(Preset preset)
-    {
-        bool parametric = PresetService.MadeParametrically(preset);
-        var name = new StackPanel { Orientation = Orientation.Horizontal };
-        name.Spacing = Space.S;
-        name.Children.Add(new TextBlock { Text = preset.Name, VerticalAlignment = VerticalAlignment.Center });
-        if (parametric) name.Children.Add(ParametricMark());
-
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        row.ColumnSpacing = Space.L;
-        row.Children.Add(name);
-        var curve = Curve(preset.Bands, ListCurveWidth, ListCurveHeight);
-        Grid.SetColumn(curve, 1);
-        row.Children.Add(curve);
-
-        var item = new ListBoxItem { Content = row, Tag = preset, Classes = { "preset" } };
-        AutomationProperties.SetName(item,
-            parametric ? Strings.Format("Quick_PresetParametric", preset.Name) : preset.Name);
-        return item;
-    }
-
-    /// <summary>The tag that says a preset was made from adjustments.</summary>
-    private static Border ParametricMark() => new()
-    {
-        Classes = { "tag" },
-        Child = new TextBlock { Text = Strings.Get("Quick_Parametric") },
-    };
-
-    private static Path Curve(IReadOnlyList<int> bands, double width, double height) => new()
-    {
-        Width = width,
-        Height = height,
-        Data = CurveGeometry.Of(bands, width, height),
-        Classes = { "minicurve" },
-    };
-
-    /// <summary>
-    /// Names and draws the preset the headset is on, or, for a curve moved
-    /// since, names the preset it came from as edited.
-    /// </summary>
-    private void PaintPreset()
-    {
-        if (AppServices.Presets.State(Bank.Game) is not { } state) return;
-        bool edited = AppServices.Presets.IsEdited(Bank.Game);
-        string name = state.Baseline?.Name ?? "";
-
-        _name.Text = PresetLabel.Of(name, edited) switch
+        if (bands is not null)
         {
-            PresetShown.Edited => Strings.Format("Quick_PresetEdited", name),
-            PresetShown.Unsaved => Strings.Get("Quick_PresetUnsaved"),
-            _ => name,
-        };
-        bool parametric = AppServices.Presets.IsParametric(Bank.Game);
-        _tag.IsVisible = parametric;
-        AutomationProperties.SetItemStatus(this,
-            parametric ? Strings.Format("Quick_PresetParametric", _name.Text) : _name.Text);
-
-        _painting = true;
-        try
-        {
-            _list.SelectedItem = edited || state.Baseline is null
-                ? null
-                : _list.Items.OfType<ListBoxItem>()
-                    .FirstOrDefault(i => i.Tag is Preset p && p.Id == state.Baseline.Id);
+            bool edited = AppServices.Presets.IsEdited(Bank.Game);
+            var chosen = parametric ? null : bands.Baseline;
+            if (!parametric) shown = (chosen?.Name, edited && chosen is not null);
+            if (both) rows.Add(Choice.Heading(Strings.Get("Quick_BandsHeading")));
+            rows.AddRange(bands.Presets.Select(p => new Choice(p.Name, p)
+            {
+                Preview = () => PresetListItems.Preview(p.Bands, PresetService.BandFloor, PresetService.BandCeiling),
+                Chosen = p.Id == chosen?.Id,
+                Deletable = p.Custom,
+                Badges = p.Id == chosen?.Id && edited ? [Strings.Get("ParametricPreset_EditedTag")] : [],
+            }));
+            key.Append($"bands {chosen?.Id} {edited}\n").AppendJoin('\n', bands.Presets.Select(p => $"{p.Id}\t{p.Name}"));
         }
-        finally { _painting = false; }
+
+        if (both)
+        {
+            var presets = ParametricService.Presets;
+            var look = PresetPickerLook.Parametric(ParametricShape.Of(ParametricService.Shown), ParametricService.Baseline);
+            string? chosen = !parametric || look == PresetShown.Unsaved ? null : ParametricService.Baseline!.Name;
+            bool edited = look == PresetShown.Edited;
+            if (parametric) shown = (chosen, edited);
+            if (rows.Count > 0) rows.Add(Choice.Rule());
+            if (presets.Count == 0)
+            {
+                rows.Add(Choice.Heading(Strings.Get("Quick_NoParametricPresets")));
+                rows.Add(new Choice(Strings.Get("Quick_EqualiserSettings.Content"), EqualiserRow));
+            }
+            else
+            {
+                rows.Add(Choice.Heading(Strings.Get("Quick_ParametricHeading")));
+                rows.AddRange(presets.Select(p => new Choice(p.Name, p)
+                {
+                    Preview = () => PresetListItems.Preview(StoredBand.Bands(p.Shape.Bands)),
+                    Chosen = p.Name == chosen,
+                    Deletable = true,
+                    Badges = p.Name == chosen && edited ? [Strings.Get("ParametricPreset_EditedTag")] : [],
+                }));
+            }
+            key.Append($"\nparametric {parametric} {chosen} {edited}\n").AppendJoin('\n', presets.Select(p => $"{p.Name}\t{p.Shape.GetHashCode()}"));
+        }
+
+        PlaceholderText = Strings.Get(parametric ? "ParametricPreset_None" : "Quick_PresetUnsaved");
+        Fill(key.ToString(), () => rows);
+        string name = shown.Name ?? PlaceholderText;
+        string said = shown.Edited ? Strings.Format("Quick_PresetEdited", name) : name;
+        AutomationProperties.SetItemStatus(this, parametric ? Strings.Format("Quick_PresetParametric", said) : said);
+    }
+
+    /// <summary>Lists the rows, unless the list already holds what <paramref name="key"/> names.</summary>
+    private void Fill(string key, Func<IReadOnlyList<Choice>> items)
+    {
+        if (key == _listed) return;
+        _listed = key;
+        _choices.Show(items());
     }
 }

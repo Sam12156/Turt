@@ -17,7 +17,9 @@ namespace Neap.Desktop;
 /// <para>
 /// Windows says what its colours are; elsewhere the person has asked for
 /// contrast and nothing more, so a plain one is used: white on black, with
-/// yellow for what a link would be and cyan for what is chosen.
+/// yellow for what a link would be and cyan for what is chosen. What cannot
+/// be used is a neutral grey, still 4.5:1 against black either way round, so
+/// it is never read as on or working.
 /// </para>
 /// <para>
 /// Two variants, one over the light theme and one over the dark, since the
@@ -58,7 +60,7 @@ internal static class HighContrast
     private static Palette Read() => OperatingSystem.IsWindows() && !Pretend.HighContrast
         ? new Palette(System(ColorWindow), System(ColorWindowText), System(ColorGrayText),
             System(ColorHighlight), System(ColorHighlightText), System(ColorHotlight))
-        : new Palette(Colors.Black, Colors.White, Color.Parse("#3FF23F"), Color.Parse("#1AEBFF"), Colors.Black, Color.Parse("#FFFF00"));
+        : new Palette(Colors.Black, Colors.White, Color.Parse("#A6A6A6"), Color.Parse("#1AEBFF"), Colors.Black, Color.Parse("#FFFF00"));
 
     private static ResourceDictionary Dictionary(Palette p)
     {
@@ -75,6 +77,11 @@ internal static class HighContrast
         Brush("NeapChatBrush", p.Text);
         Brush("NeapChatTextBrush", p.Text);
         Brush("NeapDialTrackBrush", p.Gray);
+        // A slider's or a dial's track is in the text colour, not the system's
+        // colour for what is switched off, which would make a control that
+        // works look as if it does not. The empty part of a meter or of the
+        // mix ring keeps that colour: it is off, and its lit part is the text.
+        Brush("NeapControlTrackBrush", p.Text);
         Brush("NeapMeterUnlitBrush", p.Gray);
         Brush("NeapTextBrush", p.Text);
         Brush("NeapTextSecondaryBrush", p.Text);
@@ -88,17 +95,30 @@ internal static class HighContrast
         Brush("NeapToneCautionBrush", p.Text);
         Brush("NeapToneNeutralBrush", p.Text);
         Brush("NeapToneCriticalBrush", p.Text);
+        // The parametric bands are told apart by their numbers here, so every one is the text.
+        Brush("NeapBand1Brush", p.Text);
+        Brush("NeapBand2Brush", p.Text);
+        Brush("NeapBand3Brush", p.Text);
+        Brush("NeapBand4Brush", p.Text);
+        Brush("NeapBand5Brush", p.Text);
+        Brush("NeapBand6Brush", p.Text);
+        Brush("NeapBand7Brush", p.Text);
+        Brush("NeapBand8Brush", p.Text);
+        Brush("NeapBand9Brush", p.Text);
+        Brush("NeapBand10Brush", p.Text);
         Brush("NeapQuietBrush", p.Window);
         Brush("NeapInsetBrush", p.Window);
         Brush("NeapQuietHoverBrush", p.Window);
         Brush("NeapPresetHoverBrush", p.Window);
-        Brush("NeapCurveGapBrush", p.Gray);
         Brush("NeapPresetSelectedBrush", p.Window);
         // A chosen list item or option keeps the text colour, so it is not filled in the highlight.
         Brush("NeapSelectedBrush", p.Window);
 
         // Cards, setting rows and tiles share the window colour here, so an outline is all that sets their edge.
         Brush("NeapCardStrokeBrush", p.Text);
+        Brush("NeapPopupStrokeBrush", p.Text);
+        // The app behind work that holds the window is covered, not dimmed: a dimmed high contrast page loses its contrast.
+        Brush("NeapScrimBrush", p.Window);
 
         // A setting's card: plain and outlined, on or off. A card that is on
         // is not filled, since its switch is drawn in the highlight and would
@@ -136,7 +156,8 @@ internal static class HighContrast
         // Buttons, fields, segmented controls, the lists that open from them and the switch: outlined in
         // the text colour, where Neap's own themes draw soft fills with no edge, and the highlight where they are on. The toolkit's
         // own controls take these through FluentKeys.
-        foreach (string name in new[] { "NeapButtonBrush", "NeapButtonHoverBrush", "NeapButtonPressedBrush", "NeapButtonDisabledBrush", "NeapFlyoutBrush" })
+        foreach (string name in new[] { "NeapButtonBrush", "NeapButtonHoverBrush", "NeapButtonPressedBrush", "NeapButtonDisabledBrush", "NeapFlyoutBrush",
+            "NeapInsetButtonBrush", "NeapInsetButtonHoverBrush", "NeapInsetButtonPressedBrush" })
             Brush(name, p.Window);
         Brush("NeapButtonStrokeBrush", p.Text);
         Brush("NeapButtonDisabledStrokeBrush", p.Gray);

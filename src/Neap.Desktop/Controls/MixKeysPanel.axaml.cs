@@ -32,6 +32,10 @@ public partial class MixKeysPanel : UserControl
         // Global keys would be taken from the real copy of the app.
         KeysOn.IsEnabled = !Pretend.Active;
 
+        // Keys that look set but do nothing in front of most programs would be
+        // a silent failure, so where they are not heard is said where they are set.
+        if (AppServices.Hotkeys.Limit is { } limit) AutomationProperties.SetHelpText(KeysOn, limit);
+
         KeysOn.IsCheckedChanged += (_, _) =>
         {
             if (_painting) return;
@@ -46,16 +50,17 @@ public partial class MixKeysPanel : UserControl
             Paint();
         };
 
-        Capture(GameKey, MixKey.TowardGame);
-        Capture(ChatKey, MixKey.TowardChat);
-        Capture(CentreKey, MixKey.Balanced);
-        Capture(MiniKey, MixKey.MiniPanel);
+        Capture(GameKey, GameRow, MixKey.TowardGame);
+        Capture(ChatKey, ChatRow, MixKey.TowardChat);
+        Capture(CentreKey, CentreRow, MixKey.Balanced);
+        Capture(MiniKey, MiniRow, MixKey.MiniPanel);
     }
 
     protected override void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
         AppServices.Hotkeys.Changed += OnChanged;
+        AppServices.Mix.Changed += OnChanged;
         Paint();
     }
 
@@ -63,6 +68,8 @@ public partial class MixKeysPanel : UserControl
     {
         base.OnUnloaded(e);
         AppServices.Hotkeys.Changed -= OnChanged;
+        AppServices.Mix.Changed -= OnChanged;
+        AppServices.Hotkeys.Pause(false);
     }
 
     /// <summary>The service says so from its own thread.</summary>
@@ -75,22 +82,25 @@ public partial class MixKeysPanel : UserControl
     /// <remarks>
     /// The button itself becomes the prompt, so there is no dialog to dismiss;
     /// Escape leaves the binding as it was. The press is taken on the way down,
-    /// before the button can take Enter or Space as a click of its own.
+    /// before the button can take Enter or Space as a click of its own. The
+    /// button's name says the prompt too, as its name, not its words, is what
+    /// a screen reader reads.
     /// </remarks>
-    private void Capture(Button button, MixKey which)
+    private void Capture(Button button, SettingsCard row, MixKey which)
     {
         button.Click += (_, _) =>
         {
             _capturing = which;
+            AppServices.Hotkeys.Pause(true);
             button.Content = Strings.Get("Mix_PressKeys");
+            AutomationProperties.SetName(button, Strings.Format("Mix_KeyName", row.Header, button.Content));
             button.Focus();
         };
 
         button.LostFocus += (_, _) =>
         {
             if (_capturing != which) return;
-            _capturing = null;
-            Paint();
+            StopCapturing();
         };
 
         button.AddHandler(KeyDownEvent, (_, args) =>
@@ -100,8 +110,7 @@ public partial class MixKeysPanel : UserControl
 
             if (args.Key == Key.Escape)
             {
-                _capturing = null;
-                Paint();
+                StopCapturing();
                 return;
             }
 
@@ -114,11 +123,10 @@ public partial class MixKeysPanel : UserControl
             if (args.KeyModifiers.HasFlag(KeyModifiers.Alt)) modifiers |= Shortcut.Alt;
             if (args.KeyModifiers.HasFlag(KeyModifiers.Shift)) modifiers |= Shortcut.Shift;
 
-            _capturing = null;
             if (Keys.VirtualKey(args.Key) is not uint key)
             {
                 // A key with no code the system's hotkeys know is refused, not guessed at.
-                Paint();
+                StopCapturing();
                 return;
             }
 
@@ -127,18 +135,46 @@ public partial class MixKeysPanel : UserControl
             {
                 // Refused rather than accepted quietly: a bare key here is
                 // taken from every other program on the machine.
-                Paint();
-                Notice.Title = Strings.Get("Mix_NeedsModifierTitle");
-                Notice.Message = Strings.Get("Mix_NeedsModifier");
-                Notice.IsOpen = true;
+                StopCapturing();
+                Say(Strings.Get("Mix_NeedsModifierTitle"), Strings.Get("Mix_NeedsModifier"));
                 return;
             }
 
+            if (MixShortcuts.UsedBy(which, shortcut, AppServices.Hotkeys.Key) is { } other)
+            {
+                StopCapturing();
+                Say(Strings.Get("Mix_KeyInUseTitle"), Strings.Format("Mix_KeyInUse", RowOf(other).Header));
+                return;
+            }
+
+            _capturing = null;
             Notice.IsOpen = false;
             AppServices.Hotkeys.Rebind(which, shortcut);
             Paint();
         }, RoutingStrategies.Tunnel);
     }
+
+    /// <summary>Leaves the binding as it was and takes the keys again.</summary>
+    private void StopCapturing()
+    {
+        _capturing = null;
+        AppServices.Hotkeys.Pause(false);
+        Paint();
+    }
+
+    private void Say(string title, string message)
+    {
+        Notice.Title = title;
+        Notice.Message = message;
+        Notice.IsOpen = true;
+    }
+
+    private SettingsCard RowOf(MixKey which) => which switch
+    {
+        MixKey.TowardGame => GameRow,
+        MixKey.TowardChat => ChatRow,
+        _ => CentreRow,
+    };
 
     private void Paint()
     {
@@ -150,6 +186,9 @@ public partial class MixKeysPanel : UserControl
         _painting = true;
         KeysOn.IsChecked = AppServices.Hotkeys.Enabled;
         _painting = false;
+        // On with no chat app chosen, the keys are taken from every other program and move nothing, so that is said here.
+        KeysCard.Description = AppServices.Hotkeys.Limit
+            ?? Strings.Get(KeysOn.IsChecked == true && !AppServices.Mix.Running ? "Mix_KeysNeedChatApp" : "Mix_KeysCard.Description");
         KeyRows.IsVisible = KeysOn.IsChecked == true;
         KeysCard.Classes.Set("open", KeysOn.IsChecked == true);
     }

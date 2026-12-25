@@ -17,10 +17,12 @@ namespace Neap.Core;
 /// <param name="Control">The slot's "control" array, likewise.</param>
 /// <param name="Spare">A Charging Dock's spare battery; null for any other transmitter.</param>
 /// <param name="Answered">Whether the headset answered for the slot; an empty slot on the Stealth Pro II gives no answer, so an unanswered one is not known to be empty.</param>
+/// <param name="Unreadable">Whether the headset answered for the slot in a shape Neap does not read, so it is not known to be empty either.</param>
 public sealed record Transmitter(
     int Slot, bool Paired, bool Active, string Kind, string ProductId,
     string VendorId, string Firmware, string Address,
-    IReadOnlyList<string> Info, IReadOnlyList<string> Control, SpareReading? Spare = null, bool Answered = true);
+    IReadOnlyList<string> Info, IReadOnlyList<string> Control, SpareReading? Spare = null, bool Answered = true,
+    bool Unreadable = false);
 
 /// <summary>
 /// The headset pairs with up to four transmitters and keeps a slot for each.
@@ -28,6 +30,39 @@ public sealed record Transmitter(
 public static class Transmitters
 {
     public const int Slots = 4;
+
+    /// <summary>Where slot one's record is read; each later slot's sits one <see cref="Stride"/> on.</summary>
+    public const int Block = 0x400;
+
+    /// <summary>How far apart two slots' records sit.</summary>
+    public const int Stride = 0x20;
+
+    /// <summary>The key a slot's record is read at, for slots 1 to 4.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The slot is not one of the four.</exception>
+    public static int BlockOf(int slot)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(slot, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(slot, Slots);
+        return Block + Stride * (slot - 1);
+    }
+
+    /// <summary>Where a lighting brightness for the transmitter in use is written.</summary>
+    /// <remarks>
+    /// The two LED keys, 0x401 and 0x402, are roles, not addresses. A slot's
+    /// two brightnesses sit at +1 and +2 inside its own block, so the role is
+    /// moved into the active slot's block. Measured with the Charging Dock in
+    /// slot two and the USB Transmitter in slot one: writing 0x421 moved the
+    /// dock's values and 0x401 moved the transmitter's.
+    /// </remarks>
+    /// <param name="role">0x401 or 0x402.</param>
+    /// <param name="activeSlot">The slot of the transmitter in use, 1 to 4.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The role is not a light, or the slot is not one of the four.</exception>
+    public static int LightingKeyFor(int role, int activeSlot)
+    {
+        if (role is not (Block + ControlLed1 or Block + ControlLed2))
+            throw new ArgumentOutOfRangeException(nameof(role), $"0x{role:x} is not a lighting key");
+        return BlockOf(activeSlot) + (role - Block);
+    }
 
     /// <summary>What a Turtle Beach device in this family actually is.</summary>
     public enum Piece { Unknown, Dock, Transmitter, Headset }
@@ -91,6 +126,11 @@ public static class Transmitters
     }
 
     /// <summary>Turns one slot's reply into a <see cref="Transmitter"/>.</summary>
+    /// <remarks>
+    /// A reply that is not an object with an "info" array long enough to hold
+    /// the address is unreadable, not empty: an empty slot still sends its
+    /// whole record, with an address of zeros.
+    /// </remarks>
     public static Transmitter Describe(int slot, JsonElement block)
     {
         var info = StringsOf(block, "info");
@@ -99,11 +139,13 @@ public static class Transmitters
         string address = At(info, InfoAddress);
         string product = At(info, InfoProduct).ToUpperInvariant();
         bool paired = address.Length > 0 && address != EmptyAddress;
+        bool answered = block.ValueKind != JsonValueKind.Undefined;
+        bool unreadable = answered && info.Count <= InfoAddress;
 
         return new Transmitter(
             Slot: slot,
             Paired: paired,
-            Active: At(info, InfoState) == "2",
+            Active: !unreadable && At(info, InfoState) == "2",
             // An empty slot has no hardware to name, so say nothing rather
             // than reporting "Unrecognised (0)".
             Kind: !paired ? ""
@@ -118,28 +160,33 @@ public static class Transmitters
             Info: info,
             Control: control,
             Spare: paired && PieceOf(product) == Piece.Dock ? SpareBattery.Parse(At(info, InfoSpare)) : null,
-            Answered: block.ValueKind != JsonValueKind.Undefined);
+            Answered: answered,
+            Unreadable: unreadable);
     }
 
     /// <summary>The slot a pushed transmitter record describes, or null when the event carries none.</summary>
     /// <remarks>
     /// The headset pushes a slot's whole record when something in it changes,
-    /// such as the spare battery going in or out of the Charging Dock. A
-    /// record without an address is one that did not parse, and is not taken
-    /// for an empty slot.
+    /// such as the spare battery going in or out of the Charging Dock. An
+    /// unreadable record is not taken for an empty slot.
     /// </remarks>
     public static Transmitter? FromEvent(DeviceEvent evt)
     {
         if (!Verbs.TransmitterCategories.Contains(evt.Category)
             || !evt.Values.TryGetValue($"{Verbs.TransmitterKey(evt.Category):x}", out var block)) return null;
         var slot = Describe(evt.Category[2] - '0', block);
-        return slot.Info.Count > InfoAddress ? slot : null;
+        return slot.Unreadable ? null : slot;
     }
 
     /// <summary>The paired transmitters, with one slot's newer record in place of what it held.</summary>
     public static IReadOnlyList<Transmitter> With(IEnumerable<Transmitter> known, Transmitter slot) =>
         known.Where(t => t.Slot != slot.Slot).Append(slot)
              .Where(t => t.Paired).OrderBy(t => t.Slot).ToList();
+
+    /// <summary>The paired transmitters after a read of every slot, keeping what was known of a slot whose reply is unreadable.</summary>
+    public static IReadOnlyList<Transmitter> AfterRead(IEnumerable<Transmitter> known, IEnumerable<Transmitter> read) =>
+        read.Select(t => t.Unreadable ? known.FirstOrDefault(k => k.Slot == t.Slot) : t)
+            .OfType<Transmitter>().Where(t => t.Paired).OrderBy(t => t.Slot).ToList();
 
     /// <summary>Live lighting brightness, from whichever transmitter is active.</summary>
     /// <remarks>

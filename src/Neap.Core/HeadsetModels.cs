@@ -60,14 +60,22 @@ public sealed record HeadsetModel(
     /// <remarks>A group it does not have is never answered, so asking for one only delays the read at start.</remarks>
     public IReadOnlyList<string> MissingCategories { get; init; } = [];
 
-    /// <summary>Whether it has the loudness boost; see <see cref="Audio.LoudnessBoost"/>.</summary>
+    /// <summary>Whether it has Pre-gain, the level before its equaliser; see <see cref="Audio.LoudnessBoost"/>.</summary>
     /// <remarks>
-    /// The boost writes a level the headset keeps, so a headset is sent it,
+    /// Pre-gain writes a level the headset keeps, so a headset is sent it,
     /// even to ask, only where the command is known: confirmed on the Stealth
     /// Pro II, and read from the Atlas Air's firmware (SP2Tools F114: the same
     /// command, parameter and stock level), for its testers to confirm by ear.
     /// </remarks>
     public bool HasLoudnessBoost { get; init; }
+
+    /// <summary>Whether its game equaliser's bands can be set live, each with a filter, frequency, width and gain; see <see cref="Audio.BandFrames"/>.</summary>
+    /// <remarks>
+    /// Proven on the Stealth Pro II by SP2Tools, wired and through the dock.
+    /// Each change is saved in the headset, so a headset is sent one only where
+    /// that is known.
+    /// </remarks>
+    public bool HasParametricBands { get; init; }
 
     /// <summary>Whether its mic monitoring is turned down while the app has the microphone muted; see <see cref="Settings.MonitoringWhileMuted"/>.</summary>
     public bool QuietsMonitoringWhileMuted { get; init; }
@@ -89,6 +97,15 @@ public sealed record HeadsetModel(
     /// setting belongs to (SP2Tools F120, F126); a tester's log shows both.
     /// </remarks>
     public bool LogsInputs { get; init; }
+
+    /// <summary>Whether its game equaliser's first and sixth bands are read into the log at connect, without being changed; see <see cref="Audio.BandFrames"/>.</summary>
+    /// <remarks>
+    /// The Atlas Air's firmware has the Stealth Pro II's live band controls and
+    /// the same stored bands, read from its code, not yet from a headset. A
+    /// tester's log showing the stock bands proves the route before any band
+    /// is sent.
+    /// </remarks>
+    public bool LogsParametricBands { get; init; }
 
     /// <summary>Whether a key is one of the equalisers', game, microphone or Bluetooth: presets, bands and saving.</summary>
     public static bool IsEqualiserKey(int key) => key is >= 0x1200 and < 0x1500;
@@ -138,16 +155,17 @@ public static class HeadsetModels
         [FixedControl.VolumeWheel, FixedControl.FlipToMute, FixedControl.CrossPlay, FixedControl.BluetoothButton])
     {
         HasLoudnessBoost = true,
+        HasParametricBands = true,
     };
 
-    /// <summary>The Atlas Air, from one owner's recording and Turtle Beach's support pages for it, in testing.</summary>
+    /// <summary>The Atlas Air, from its testers' recordings and Turtle Beach's support pages for it.</summary>
     /// <remarks>
     /// <para>
     /// Its transmitter is 225E and the headset reports itself as 2260, from a
     /// recording an owner sent. It answered for the same settings, under the
     /// same keys, as the Stealth Pro II, so its values are read and written as
-    /// the Stealth Pro II's. Every function is on while its tester confirms each
-    /// one; a public release carries only those confirmed, as DECISIONS.md says.
+    /// the Stealth Pro II's. It ships with every function Neap has for it, as
+    /// DECISIONS.md says.
     /// </para>
     /// <para>
     /// What it has is from Turtle Beach's support articles for it: the Swarm II
@@ -222,21 +240,15 @@ public static class HeadsetModels
         LightReadFromTransmitter = 0x430,
         ReadsMonitoringBack = true,
         LogsInputs = true,
+        LogsParametricBands = true,
+        HasParametricBands = true,
     };
 
-    /// <summary>Whether the Atlas Air is among the headsets this release of Neap supports.</summary>
-    /// <remarks>
-    /// Off until its testers have confirmed what it does. While it is off Neap
-    /// does not know the Atlas Air: its hardware, speakers and microphone are
-    /// those of a headset Neap has no support for.
-    /// </remarks>
-    public const bool AtlasAirReleased = false;
-
-    public static readonly IReadOnlyList<HeadsetModel> All = AtlasAirReleased ? [StealthProII, AtlasAir] : [StealthProII];
+    public static readonly IReadOnlyList<HeadsetModel> All = [StealthProII, AtlasAir];
 
     /// <summary>Every known headset's <see cref="HeadsetModel.SoundName"/>, apart by |, for finding its speakers and microphone.</summary>
     /// <remarks>Written out rather than built from <see cref="All"/>, as it is the default of many a parameter; a test keeps the two the same.</remarks>
-    public const string SoundNames = AtlasAirReleased ? "stealth pro|atlas air" : "stealth pro";
+    public const string SoundNames = "stealth pro|atlas air";
 
     /// <summary>Whether a speaker or microphone's name holds any of the fragments in <paramref name="match"/>, apart by |.</summary>
     public static bool SoundMatches(string name, string match = SoundNames) =>
@@ -252,6 +264,15 @@ public static class HeadsetModels
     /// <summary>The groups of settings to ask a headset for: every headset's it has, and any of its own.</summary>
     public static IEnumerable<string> CategoriesOf(HeadsetModel? model) =>
         Verbs.SettingCategories.Except(model?.MissingCategories ?? []).Concat(model?.ExtraCategories ?? []);
+
+    /// <summary>Whether a group of settings is another headset's own, which this one does not have: the Atlas Air's Superhuman Hearing for a Stealth Pro II.</summary>
+    /// <remarks>
+    /// A headset keeps its own settings at keys another may use for something
+    /// else, so they go to no headset that does not ask for their group,
+    /// including one Neap does not know.
+    /// </remarks>
+    public static bool AnothersOwn(HeadsetModel? model, string category) =>
+        All.Any(other => other.ExtraCategories.Contains(category)) && !CategoriesOf(model).Contains(category);
 
     /// <summary>The key of a headset's copy of the system's output level: the Stealth Pro II's while it is not known.</summary>
     public static int VolumeKeyOf(HeadsetModel? model) => (model ?? StealthProII).VolumeKey;

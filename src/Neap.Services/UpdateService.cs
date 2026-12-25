@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 
+using Neap.Core.Input;
 using Neap.Core.Updates;
 
 namespace Neap.Services;
@@ -15,21 +16,25 @@ namespace Neap.Services;
 /// The only thing Neap sends over a network. A check asks GitHub for its
 /// latest release and sends nothing from the PC or the headset, only the
 /// request, which GitHub sees as it sees any website visit; an update
-/// downloads that release's zip. Neither happens in a
+/// downloads that release's zip on Windows, or its AppImage on Linux. Neither happens in a
 /// pretend run, which finds the release <see cref="Pretend.Release"/> gives,
 /// if any, and installs nothing.
 /// </para>
 /// <para>
-/// The download is checked against the SHA-256 published beside it, and the
-/// Neap.exe inside against the release's version, before anything is moved.
+/// The download is checked against the SHA-256 published beside it, and on
+/// Windows the Turt.exe inside against the release's version, before anything
+/// is moved. An AppImage is checked by its hash alone, as its version is only
+/// known by running it.
 /// The hash comes from the same release, so it catches a broken download,
 /// not a release replaced by someone with the account; signing would, and
 /// the download is not signed yet.
 /// </para>
 /// <para>
-/// The work happens in a hidden folder inside Neap's own, so that putting
-/// the new version in place is a set of renames on one drive
-/// (<see cref="FolderSwap"/>). The version that starts next clears it.
+/// On Windows the work happens in a hidden folder inside Neap's own, so that
+/// putting the new version in place is a set of renames on one drive
+/// (<see cref="FolderSwap"/>). The version that starts next clears it. On
+/// Linux the new AppImage arrives as a hidden file beside the running one and
+/// is renamed over it (<see cref="AppImageSwap"/>).
 /// </para>
 /// </remarks>
 public sealed class UpdateService : IDisposable
@@ -43,7 +48,14 @@ public sealed class UpdateService : IDisposable
 
     private static string Work => Path.Combine(Folder, ".update");
 
-    private static string ExeName => Path.GetFileName(Environment.ProcessPath) ?? AppInfo.Name + ".exe";
+    /// <summary>The program in a release's zip, and the one started after the swap.</summary>
+    /// <remarks>
+    /// The release names it, not the running copy: a copy published by hand is
+    /// Neap.Desktop.exe, and the zip has no file of that name. Its
+    /// Neap.Desktop.exe stays beside the new Turt.exe and starts the new
+    /// version too, as both only start Neap.Desktop.dll.
+    /// </remarks>
+    private const string ExeName = "Turt.exe";
 
     private readonly IDisposable _due;
 
@@ -81,14 +93,26 @@ public sealed class UpdateService : IDisposable
     /// <summary>Whether this system looks for a newer version and says when there is one.</summary>
     public static bool Supported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || Pretend.Active;
 
-    /// <summary>Whether this system puts a newer version in place of the running one.</summary>
+    /// <summary>The AppImage Neap is running from, or null when it is not running from one; see <see cref="DesktopEntry.AppImageOf"/>.</summary>
+    private static string? AppImage =>
+        OperatingSystem.IsLinux()
+        && DesktopEntry.AppImageOf(Environment.GetEnvironmentVariable("APPIMAGE"), Environment.GetEnvironmentVariable("APPDIR"),
+            Environment.ProcessPath ?? "") is { } path && File.Exists(path)
+            ? path : null;
+
+    /// <summary>The download this system puts in place of the running copy.</summary>
     /// <remarks>
-    /// Only Windows does. On Linux the program is one a package, a download or
-    /// the person's own hands put where it is, and replacing files under a
-    /// copy that is running crashes it, so Neap says a newer version is out and
-    /// opens its release page.
+    /// Windows' zip, or on Linux the AppImage, a single file that can be
+    /// replaced whole. Neap built or installed any other way on Linux is one
+    /// a package or the person's own hands put where it is, and replacing
+    /// files under a copy that is running crashes it, so Neap says a newer
+    /// version is out and opens its release page.
     /// </remarks>
-    public static bool CanInstall => OperatingSystem.IsWindows();
+    public static Package Package =>
+        OperatingSystem.IsWindows() ? Package.WindowsZip : AppImage is not null ? Package.AppImage : Package.None;
+
+    /// <summary>Whether this system puts a newer version in place of the running one.</summary>
+    public static bool CanInstall => Package != Package.None;
 
     private sealed class Idle : IDisposable
     {
@@ -117,6 +141,7 @@ public sealed class UpdateService : IDisposable
         });
 
         if (CanInstall && !Pretend.Active) _ = Task.Run(ClearLeftovers);
+        if (AppImage is { } appImage && !Pretend.Active) ClearAppImageDownload(appImage);
         Remember();
         CheckIfDue();
     }
@@ -174,7 +199,7 @@ public sealed class UpdateService : IDisposable
 
         try
         {
-            var release = Release.Parse(kept, CanInstall);
+            var release = Release.Parse(kept, Package);
             if (AppInfo.Version is { } running && release.IsNewerThan(running))
             {
                 Newer = release;
@@ -185,7 +210,12 @@ public sealed class UpdateService : IDisposable
         }
         catch (FormatException ex)
         {
-            AppLog.Write($"updates: could not read the version found earlier: {ex.Message}");
+            // Kept by a copy with another download, such as one that only
+            // opened the release page, so it says nothing about being up to
+            // date: the check is made again now.
+            AppLog.Write($"updates: could not read the version found earlier, so it is looked for again: {ex.Message}");
+            AppSettings.Update(s => (s.FoundRelease, s.CheckedForUpdates) = (null, null));
+            return;
         }
         AppSettings.Update(s => s.FoundRelease = null);
         Stage = UpdateStage.UpToDate;
@@ -206,7 +236,7 @@ public sealed class UpdateService : IDisposable
         Set(UpdateStage.Checking);
         try
         {
-            var latest = Pretend.Active ? Pretend.Release : Release.Parse(await Http.GetStringAsync(Release.Latest), CanInstall);
+            var latest = Pretend.Active ? Pretend.Release : Release.Parse(await Http.GetStringAsync(Release.Latest), Package);
             AppSettings.Update(s => s.CheckedForUpdates = DateTimeOffset.Now);
             if (latest is null || AppInfo.Version is not { } running || !latest.IsNewerThan(running))
             {
@@ -243,7 +273,7 @@ public sealed class UpdateService : IDisposable
     /// <summary>Downloads the newer version, checks it and puts it in place, then raises <see cref="Installed"/>.</summary>
     public async Task Update()
     {
-        if (Newer is not { Zip: { } zipLink, Hash: { } hashLink } release || Busy) return;
+        if (Newer is not { Download: { } link, Hash: { } hashLink } release || Busy) return;
         string version = release.Version.ToString(3);
         if (Pretend.Active)
         {
@@ -256,26 +286,39 @@ public sealed class UpdateService : IDisposable
         {
             Percent = 0;
             Set(UpdateStage.Downloading);
-            Directory.CreateDirectory(Work);
-            File.SetAttributes(Work, File.GetAttributes(Work) | FileAttributes.Hidden);
-
             string expected = release.HashFrom(await Http.GetStringAsync(hashLink));
-            string zip = Path.Combine(Work, release.ZipName);
-            string hash = await Download(zipLink, zip);
-            if (hash != expected)
-                throw new InvalidDataException($"the download's SHA-256 {hash} is not the published {expected}");
-
-            Set(UpdateStage.Installing);
-            await Task.Run(() => Install(release, zip));
+            string program;
+            if (release.Package == Package.AppImage && AppImage is { } appImage)
+            {
+                string incoming = AppImageSwap.IncomingFor(appImage);
+                await Download(link, incoming);
+                Set(UpdateStage.Installing);
+                await Task.Run(() => InstallAppImage(appImage, incoming, expected));
+                program = appImage;
+            }
+            else
+            {
+                Directory.CreateDirectory(Work);
+                File.SetAttributes(Work, File.GetAttributes(Work) | FileAttributes.Hidden);
+                string zip = Path.Combine(Work, release.DownloadName!);
+                await Download(link, zip);
+                Set(UpdateStage.Installing);
+                await Task.Run(() => Install(release, zip, expected));
+                program = Path.Combine(Folder, ExeName);
+            }
             AppLog.Write($"updates: version {version} is in place, restarting into it");
-            Installed?.Invoke(Path.Combine(Folder, ExeName));
+            Installed?.Invoke(program);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or FormatException
             or InvalidDataException or IOException or UnauthorizedAccessException)
         {
             AppLog.Write($"updates: could not update to {version}, so this version stays: {ex.Message}");
             Set(UpdateStage.UpdateFailed);
-            await Task.Run(ClearDownload);
+            await Task.Run(() =>
+            {
+                if (AppImage is { } appImage) ClearAppImageDownload(appImage);
+                else ClearDownload();
+            });
         }
     }
 
@@ -306,14 +349,13 @@ public sealed class UpdateService : IDisposable
         Set(_offered);
     }
 
-    /// <summary>Downloads a file, reporting progress, and gives its SHA-256 in lower case.</summary>
-    private async Task<string> Download(Uri from, string to)
+    /// <summary>Downloads a file, reporting progress.</summary>
+    private async Task Download(Uri from, string to)
     {
         using var response = await Http.GetAsync(from, HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
         long length = response.Content.Headers.ContentLength ?? 0;
 
-        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         await using (var source = await response.Content.ReadAsStreamAsync())
         await using (var file = File.Create(to))
         {
@@ -323,7 +365,6 @@ public sealed class UpdateService : IDisposable
             while ((read = await ReadWithin(source, buffer)) > 0)
             {
                 await file.WriteAsync(buffer.AsMemory(0, read));
-                sha.AppendData(buffer, 0, read);
                 arrived += read;
                 int percent = length > 0 ? (int)(arrived * 100 / length) : 0;
                 if (percent == Percent) continue;
@@ -331,7 +372,6 @@ public sealed class UpdateService : IDisposable
                 Changed?.Invoke();
             }
         }
-        return Convert.ToHexStringLower(sha.GetHashAndReset());
     }
 
     /// <remarks>The client's own timeout ends once the download starts, so a stall is caught here.</remarks>
@@ -341,15 +381,28 @@ public sealed class UpdateService : IDisposable
         return await source.ReadAsync(buffer, stalled.Token);
     }
 
-    /// <summary>Unzips the download, checks it is the version expected, and puts it in place of this one.</summary>
-    private static void Install(Release release, string zip)
+    /// <summary>Checks the download and the version inside it, and puts it in place of this one.</summary>
+    /// <remarks>
+    /// The zip is held open, letting no other program write to it, from
+    /// the hash check until it is unzipped, so the bytes unzipped are the
+    /// bytes checked. Other programs may still read it, as a virus scanner
+    /// often has a new download open, and refusing readers would fail the
+    /// update for that.
+    /// </remarks>
+    private static void Install(Release release, string zip, string expected)
     {
-        string incoming = Path.Combine(Work, "new"), replaced = Path.Combine(Work, "old");
-        foreach (string folder in new[] { incoming, replaced })
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        string incoming = Path.Combine(Work, "new");
+        if (Directory.Exists(incoming)) Directory.Delete(incoming, recursive: true);
 
-        // Refuses any entry that would land outside the folder.
-        ZipFile.ExtractToDirectory(zip, incoming);
+        using (var held = new FileStream(zip, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            string hash = Convert.ToHexStringLower(SHA256.HashData(held));
+            if (hash != expected)
+                throw new InvalidDataException($"the download's SHA-256 {hash} is not the published {expected}");
+            held.Position = 0;
+            // Refuses any entry that would land outside the folder.
+            ZipFile.ExtractToDirectory(held, incoming);
+        }
         File.Delete(zip);
 
         string exe = Path.Combine(incoming, ExeName);
@@ -359,15 +412,36 @@ public sealed class UpdateService : IDisposable
         if (found != release.Version)
             throw new InvalidDataException($"the download's {ExeName} is version {found}, not {release.Version}");
 
-        FolderSwap.Swap(Folder, incoming, replaced);
+        FolderSwap.Swap(Folder, incoming, Path.Combine(Work, "old"));
     }
 
-    /// <summary>Whether Neap can write to its own folder, which updating needs.</summary>
+    /// <summary>Checks the downloaded AppImage against its published hash, and renames it over the running one.</summary>
+    private static void InstallAppImage(string appImage, string incoming, string expected)
+    {
+        string hash;
+        using (var held = File.OpenRead(incoming)) hash = Convert.ToHexStringLower(SHA256.HashData(held));
+        if (hash != expected)
+            throw new InvalidDataException($"the download's SHA-256 {hash} is not the published {expected}");
+        AppImageSwap.Swap(appImage, incoming);
+    }
+
+    /// <summary>Deletes a new AppImage that arrived but was not put in place.</summary>
+    private static void ClearAppImageDownload(string appImage)
+    {
+        try { File.Delete(AppImageSwap.IncomingFor(appImage)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Write($"updates: could not clear the download: {ex.Message}");
+        }
+    }
+
+    /// <summary>Whether Neap can write to its own folder, or the AppImage's, which updating needs.</summary>
     private static bool CanWriteHere()
     {
         try
         {
-            using var probe = new FileStream(Path.Combine(Folder, ".update-probe"), FileMode.Create,
+            string folder = AppImage is { } appImage ? Path.GetDirectoryName(appImage)! : Folder;
+            using var probe = new FileStream(Path.Combine(folder, ".update-probe"), FileMode.Create,
                 FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
             return true;
         }

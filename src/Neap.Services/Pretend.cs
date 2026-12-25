@@ -61,11 +61,20 @@ public static class Pretend
     /// <summary>With <see cref="Flag"/>, shows the app in high contrast whatever the system is set to.</summary>
     public const string HighContrastFlag = "--highcontrast";
 
-    /// <summary>With <see cref="Flag"/>, opens the game equaliser in parametric mode with <see cref="SampleAdjustments"/>.</summary>
+    /// <summary>With <see cref="Flag"/>, opens the game equaliser in the true parametric mode, turned on.</summary>
     public const string ParametricFlag = "--parametric";
+
+    /// <summary>With <see cref="ParametricFlag"/> and <see cref="WiredFlag"/>, has the headset's stored equaliser as Swarm II puts it back after a firmware flash.</summary>
+    public const string SwarmResetFlag = "--swarm-reset";
+
+    /// <summary>With the pretend flag, the headset ignores the live band commands, as a firmware without them would.</summary>
+    public const string NoLiveBandsFlag = "--no-live-bands";
 
     /// <summary>With <see cref="Flag"/>, pretends to be an Atlas Air rather than a Stealth Pro II.</summary>
     public const string AtlasFlag = PretendHeadset.AtlasFlag;
+
+    /// <summary>With <see cref="Flag"/>, pretends to be reached over the headset's own cable, where its stored equaliser can be changed.</summary>
+    public const string WiredFlag = "--wired";
 
     /// <summary>With <see cref="Flag"/>, finds a newer version when checking for updates.</summary>
     public const string UpdateFlag = "--update";
@@ -79,15 +88,18 @@ public static class Pretend
     /// <summary>With <see cref="MiniFlag"/>, draws the mini panel at touch size, as a small window gets it.</summary>
     public const string TouchFlag = "--touch";
 
-    /// <summary>With <see cref="Flag"/>, makes every firmware section fail its read back, so the headset's own revert can be seen.</summary>
+    /// <summary>With <see cref="Flag"/>, loses the first firmware write, so a write that does not read back, and Neap putting the section back, can be seen.</summary>
     public const string FirmwareRevertsFlag = "--firmware-reverts";
 
     public static bool Active { get; } = Given(Flag);
 
     /// <summary>The pretend headset's firmware, or null outside pretend mode, where no headset's firmware is written yet.</summary>
-    public static IFirmwareWriter? Firmware { get; } = Active
-        ? new PretendFirmwareWriter(Core.Firmware.FirmwareEdit.NoiseCycle.FirmwareBuild, Given(FirmwareRevertsFlag))
-        : null;
+    /// <remarks>Made when first asked for, so the pretend headset whose flash it writes is there by then.</remarks>
+    public static IFirmwareWriter? Firmware => FirmwareWriter.Value;
+
+    private static readonly Lazy<IFirmwareWriter?> FirmwareWriter = new(() => Headset is { } headset
+        ? new PretendFirmwareWriter(headset.Flash, Given(FirmwareRevertsFlag))
+        : null);
 
     /// <summary>Whether a pretend run is shown in high contrast.</summary>
     public static bool HighContrast { get; } = Active && Given(HighContrastFlag);
@@ -109,6 +121,9 @@ public static class Pretend
     /// the app while somebody works at the same machine.
     /// </summary>
     public static bool Behind { get; } = Active && Given(BehindFlag);
+
+    /// <summary>Whether to pretend the headset is on its own cable, with its sound device there.</summary>
+    public static bool Wired { get; } = Active && Given(WiredFlag);
 
     /// <summary>
     /// The theme the app is shown in whatever Windows is set to, or null to
@@ -160,16 +175,8 @@ public static class Pretend
         : double.TryParse(After(ScrolledFlag), out double pixels) ? pixels
         : double.PositiveInfinity;
 
-    /// <summary>
-    /// Whether the game equaliser opens in parametric mode, with every
-    /// adjustment in use, so a script sees its fullest layout without
-    /// operating it.
-    /// </summary>
+    /// <summary>Whether the game equaliser opens in the true parametric mode, turned on, so a script sees it without operating anything.</summary>
     public static bool Parametric { get; } = Active && Given(ParametricFlag);
-
-    /// <summary>The adjustments <see cref="ParametricFlag"/> opens with: the most allowed, one too narrow for the bands to match.</summary>
-    public static IReadOnlyList<Adjustment> SampleAdjustments { get; } =
-        [new(100, 30, 20), new(1000, -15, 15), new(4900, -40, 10), new(12000, 25, 15)];
 
     /// <summary>The notes <see cref="UpdateFlag"/>'s release carries, shaped as the release workflow writes them.</summary>
     private const string SampleNotes = """
@@ -201,6 +208,7 @@ public static class Pretend
     public static Release? Release { get; } = Active && Given(UpdateFlag)
         ? new Release(new Version(9, 9, 9),
             new Uri("https://github.com/steeben/Turt/releases/latest"),
+            Package.WindowsZip,
             new Uri("https://github.com/steeben/Turt/releases/download/v9.9.9/Turt-9.9.9-win-x64.zip"),
             new Uri("https://github.com/steeben/Turt/releases/download/v9.9.9/Turt-9.9.9-win-x64.zip.sha256"),
             SampleNotes)
@@ -216,7 +224,19 @@ public static class Pretend
         return at >= 0 && at + 1 < args.Count ? args[at + 1] : null;
     }
 
-    public static PretendHeadset? Headset { get; } = Active ? new PretendHeadset(atlas: Given(AtlasFlag)) { Refusing = Given(NoAccessFlag) } : null;
+    /// <summary>
+    /// The pretend headset. With <see cref="ParametricFlag"/> its stored
+    /// equaliser has the gain correction off, as parametric turned on leaves
+    /// it, unless <see cref="SwarmResetFlag"/> asks for it as Swarm II puts it back.
+    /// </summary>
+    public static PretendHeadset? Headset { get; } = Active
+        ? new PretendHeadset(atlas: Given(AtlasFlag), wired: Given(WiredFlag))
+        {
+            Refusing = Given(NoAccessFlag),
+            AnswersBands = !Given(NoLiveBandsFlag),
+            Record = GameEqRecord.Shipped.WithGainCorrection(!Given(ParametricFlag) || Given(SwarmResetFlag)),
+        }
+        : null;
 
     public static PretendWindows? Windows { get; } = Active ? new PretendWindows(Headset) : null;
 
@@ -233,7 +253,13 @@ public static class Pretend
     {
         if (!Active) return;
         string? named = Environment.GetEnvironmentVariable(FolderVariable);
-        AppFolder.Separate(string.IsNullOrWhiteSpace(named) ? "Pretend" : named);
+        bool plain = AppFolder.IsFolderName(named);
+        AppFolder.Separate(plain ? named! : "Pretend");
+
+        // Logged once the folder is the pretend run's, so the line is not
+        // written to the real app's log.
+        if (!plain && !string.IsNullOrEmpty(named))
+            AppLog.Write($"pretend: {FolderVariable} '{named}' is not a plain folder name, so the run uses Pretend");
     }
 
     /// <summary>Opens the pipe a test script drives the pretend headset through.</summary>
@@ -249,14 +275,18 @@ public static class Pretend
         AppLog.Write($"pretend headset: answering on the pipe {PretendControl.DefaultPipe}");
     }
 
-    /// <summary>Lets a test script move the keyboard focus, open pages and the mini panel, and press controls; see <see cref="PretendControl.MoveFocus"/>, <see cref="PretendControl.OpenPage"/>, <see cref="PretendControl.OpenMini"/> and <see cref="PretendControl.Press"/>.</summary>
-    public static void Drives(Func<FocusMove, JsonNode?> move, Func<string, bool> open, Action mini, Func<string, bool> press)
+    /// <summary>Lets a test script move the keyboard focus, open pages and the mini panel, press controls, read text's colours, picture an open list and scroll the page; see <see cref="PretendControl.MoveFocus"/>, <see cref="PretendControl.OpenPage"/>, <see cref="PretendControl.OpenMini"/>, <see cref="PretendControl.Press"/>, <see cref="PretendControl.Colours"/>, <see cref="PretendControl.Picture"/> and <see cref="PretendControl.Scroll"/>.</summary>
+    public static void Drives(Func<FocusMove, JsonNode?> move, Func<string, bool> open, Action mini, Func<string, bool> press, Action<string, string, string?> act, Func<int, int, JsonNode?> colours, Func<string, bool> picture, Func<bool, bool> scroll)
     {
         if (_control is null) return;
         _control.MoveFocus = move;
         _control.OpenPage = open;
         _control.OpenMini = mini;
         _control.Press = press;
+        _control.Act = act;
+        _control.Colours = colours;
+        _control.Picture = picture;
+        _control.Scroll = scroll;
     }
 
     public static void Stop() => _control?.Dispose();

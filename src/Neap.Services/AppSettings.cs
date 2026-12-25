@@ -18,9 +18,8 @@ namespace Neap.Services;
 /// choices neither the headset nor Windows can answer for us are stored: which
 /// applications carry chat, the keyboard shortcuts, where the window was
 /// left, whether the tray notice has been shown, the two halves of noise
-/// control the headset has no place for, the parametric adjustments
-/// behind a preset, of which its slot holds only the result, which
-/// preset an edited curve came from, whether to keep the Charging Dock's
+/// control the headset has no place for, the parametric equaliser's ten
+/// bands, which preset an edited curve came from, whether to keep the Charging Dock's
 /// status ring purple, what the tray icon shows, whether and where to move the
 /// default sound devices as the headset comes and goes, whether the app is
 /// drawn light or dark and how the mini panel looks, and whether and when to look for a newer version and
@@ -47,6 +46,13 @@ public sealed class AppSettings
     [JsonPropertyName("chat_apps")] public List<string> ChatApps { get; set; } = new();
 
     /// <summary>
+    /// The names the chosen chat apps show, by program, kept from when each was
+    /// last found playing to the headset, so one not open now is still shown by
+    /// its name rather than its program's.
+    /// </summary>
+    [JsonPropertyName("chat_app_names")] public Dictionary<string, string> ChatAppNames { get; set; } = new();
+
+    /// <summary>
     /// Whether we have told them that closing the window does not stop the
     /// app. Said once, because the second time it is noise.
     /// </summary>
@@ -64,6 +70,10 @@ public sealed class AppSettings
     /// on the machine is not something to do to someone without asking.
     /// </remarks>
     [JsonPropertyName("mix_hotkeys")] public bool MixHotkeys { get; set; }
+
+    /// <summary>Whether the mix shows on screen for a moment as the chat wheel or the keys move it.</summary>
+    /// <remarks>On by default: without it, a mix moved mid-game gives nothing to see.</remarks>
+    [JsonPropertyName("mix_overlay")] public bool MixOverlay { get; set; } = true;
 
     /// <summary>The level noise cancellation comes back at, or null if it has never been used.</summary>
     /// <remarks>
@@ -92,6 +102,13 @@ public sealed class AppSettings
     /// <summary>Whether the Firmware page, for installing and removing firmware edits, is in the menu.</summary>
     /// <remarks>Off by default: a firmware edit can stop a headset starting, so nothing about them shows until asked for.</remarks>
     [JsonPropertyName("show_firmware_edits")] public bool ShowFirmwareEdits { get; set; }
+
+    /// <summary>The headset firmware edits were last offered for, by its name, or null before one has connected.</summary>
+    /// <remarks>Kept with <see cref="FirmwareSeenBuild"/> so a headset an edit has stopped starting can still be put right after Neap is restarted.</remarks>
+    [JsonPropertyName("firmware_seen_headset")] public string? FirmwareSeenHeadset { get; set; }
+
+    /// <summary>The firmware version that headset last reported, which a backup must match to be put back.</summary>
+    [JsonPropertyName("firmware_seen_build")] public string? FirmwareSeenBuild { get; set; }
 
     /// <summary>Whether the Charging Dock's status ring is turned purple again after the microphone opens.</summary>
     /// <remarks>
@@ -161,6 +178,9 @@ public sealed class AppSettings
     [JsonConverter(typeof(JsonStringEnumConverter<PanelLook>))]
     public PanelLook MiniPanelLook { get; set; } = PanelLook.FrostyGlass;
 
+    /// <summary>The names of the controls the mini panel shows, or null while the person has not chosen; see <see cref="Core.MiniTiles"/>.</summary>
+    [JsonPropertyName("mini_tiles")] public List<string>? MiniTiles { get; set; }
+
     /// <summary>Whether Neap asks GitHub once a day for a newer version.</summary>
     /// <remarks>
     /// On by default: an app that never says it is out of date leaves people
@@ -223,33 +243,99 @@ public sealed class AppSettings
 
     public void ClearShortcuts() => MixHotkeyKeys.Clear();
 
-    /// <summary>
-    /// The parametric adjustments behind each preset saved from the
-    /// parametric equaliser, by bank and then by preset name, each as
-    /// frequency, gain and width.
-    /// </summary>
+    /// <summary>Whether the true parametric equaliser has been turned on from the Firmware page.</summary>
+    [JsonPropertyName("parametric_on")]
+    public bool ParametricOn { get; set; }
+
+    /// <summary>Whether the equaliser is in its Parametric mode, so the saved shape is what the headset plays.</summary>
+    [JsonPropertyName("parametric_active")]
+    public bool ParametricActive { get; set; }
+
+    /// <summary>The firmware the headset had when parametric was turned on, so a later update can be told; null when it is off.</summary>
+    [JsonPropertyName("parametric_firmware")]
+    public string? ParametricFirmware { get; set; }
+
+    /// <summary>Whether Swarm II reset the headset's equaliser and so turned parametric off, until it is turned on or restored again.</summary>
+    [JsonPropertyName("parametric_reset")]
+    public bool ParametricReset { get; set; }
+
+    /// <summary>The ten bands as the person last left them, or none before they have made any.</summary>
     /// <remarks>
-    /// The headset's slot holds only the ten gains they fit to, so a preset
-    /// still plays as made without Neap.
+    /// Kept here because the headset holds a shape only as far as its own
+    /// bands go, and an update or recovery from Swarm II puts the stock bands
+    /// back; this is what is sent again.
     /// </remarks>
-    [JsonPropertyName("parametric_presets")]
-    public Dictionary<string, Dictionary<string, int[][]>> ParametricPresets { get; set; } = new();
+    [JsonPropertyName("parametric_shape")]
+    public List<StoredBand> ParametricShape { get; set; } = new();
+
+    /// <summary>The ten bands' gain settings, in decibels, as the headset last reported them, so a change by another app can be told.</summary>
+    [JsonPropertyName("parametric_seen_gains")]
+    public List<double> ParametricSeenGains { get; set; } = new();
+
+    /// <summary>Whether another app changed the ten-band equaliser while Parametric was in use, so Neap went back to it; said until Parametric is chosen again.</summary>
+    [JsonPropertyName("parametric_taken_over")]
+    public bool ParametricTakenOver { get; set; }
+
+    /// <summary>The parametric shapes the person saved under names, in the order saved.</summary>
+    /// <remarks>
+    /// Not "parametric_presets": versions up to 0.3.0 store something else
+    /// under that name, and a file they wrote has to load here.
+    /// </remarks>
+    [JsonPropertyName("parametric_shape_presets")]
+    public List<StoredParametricPreset> ParametricPresets { get; set; } = new();
+
+    /// <summary>The name of the parametric preset the shape came from, or null when it came from none.</summary>
+    [JsonPropertyName("parametric_preset")]
+    public string? ParametricPresetName { get; set; }
+
+    /// <summary>The built-in shape the parametric shape came from, by its name, or null; never set with <see cref="ParametricPresetName"/>.</summary>
+    [JsonPropertyName("parametric_built_in")]
+    public string? ParametricBuiltIn { get; set; }
+
+    /// <summary>Whether the parametric curve shows the headset's measured response, and the response with the bands added.</summary>
+    [JsonPropertyName("parametric_show_measured")]
+    public bool ParametricShowMeasured { get; set; } = true;
+
+    /// <summary>Whether the parametric curve shows the target.</summary>
+    [JsonPropertyName("parametric_show_target")]
+    public bool ParametricShowTarget { get; set; } = true;
+
+    /// <summary>The measurements the person loaded, kept beside the built-in one.</summary>
+    [JsonPropertyName("parametric_measurements")]
+    public List<StoredCurve> ParametricMeasurements { get; set; } = [];
+
+    /// <summary>The name of the loaded measurement in use, or null for a built-in one.</summary>
+    [JsonPropertyName("parametric_measurement_name")]
+    public string? ParametricMeasurementName { get; set; }
+
+    /// <summary>Whether the built-in measurement in use is the one with noise cancellation on.</summary>
+    [JsonPropertyName("parametric_measured_anc_on")]
+    public bool ParametricMeasuredAncOn { get; set; }
+
+    /// <summary>The targets the person loaded, kept beside the built-in one.</summary>
+    [JsonPropertyName("parametric_targets")]
+    public List<StoredCurve> ParametricTargets { get; set; } = [];
+
+    /// <summary>The name of the loaded target in use, or null for the built-in one.</summary>
+    [JsonPropertyName("parametric_target_name")]
+    public string? ParametricTargetName { get; set; }
+
+    /// <summary>A frequency response loaded from a file: its name and its text, read again each time it is shown.</summary>
+    public sealed class StoredCurve
+    {
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("text")] public string Text { get; set; } = "";
+    }
+
+    /// <summary>A parametric preset as stored. <see cref="ParametricService"/> is the only reader and writer.</summary>
+    public sealed class StoredParametricPreset
+    {
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("bands")] public List<StoredBand> Bands { get; set; } = new();
+    }
 
     /// <summary>
-    /// The ten gains each preset in <see cref="ParametricPresets"/> was saved
-    /// with, by bank and then by preset name.
-    /// </summary>
-    /// <remarks>
-    /// A preset whose slot no longer holds these has been changed elsewhere
-    /// since, and its adjustments no longer describe it. A preset stored
-    /// without them is fitted again.
-    /// </remarks>
-    [JsonPropertyName("parametric_bands")]
-    public Dictionary<string, Dictionary<string, int[]>> ParametricBands { get; set; } = new();
-
-    /// <summary>
-    /// The curve each bank was left on: the preset it was an edit of and, if
-    /// it was shaped parametrically, its adjustments and the gains they came to.
+    /// The preset each bank was left on an edit of.
     /// </summary>
     /// <remarks>
     /// The headset forgets which preset an edit came from, so after a restart
@@ -262,63 +348,15 @@ public sealed class AppSettings
     public sealed class LeftOn
     {
         [JsonPropertyName("preset")] public string? Preset { get; set; }
-        [JsonPropertyName("adjustments")] public int[][]? Adjustments { get; set; }
-        [JsonPropertyName("bands")] public int[]? Bands { get; set; }
     }
 
-    /// <summary>The preset a bank was left on an edit of, and its shape, if it had one and it is well formed.</summary>
-    public (string? Preset, ParametricShape? Shape) LeftOnFor(Bank bank)
-    {
-        if (!EqualiserLeftOn.TryGetValue(bank.ToString(), out var left)) return (null, null);
-        return (left.Preset, Shape(left.Adjustments, left.Bands));
-    }
+    /// <summary>The preset a bank was left on an edit of.</summary>
+    public string? LeftOnFor(Bank bank) =>
+        EqualiserLeftOn.TryGetValue(bank.ToString(), out var left) ? left.Preset : null;
 
     /// <summary>Records where a bank was left.</summary>
-    public void SetLeftOn(Bank bank, string? preset, ParametricShape? shape) =>
-        EqualiserLeftOn[bank.ToString()] = new LeftOn
-        {
-            Preset = preset,
-            Adjustments = shape is null ? null : Stored(shape.Adjustments),
-            Bands = shape?.Bands.ToArray(),
-        };
-
-    /// <summary>A preset's stored shape, or null if it has none or it is malformed.</summary>
-    public ParametricShape? Shape(Bank bank, string name)
-    {
-        string key = bank.ToString();
-        if (!ParametricPresets.TryGetValue(key, out var presets) || !presets.TryGetValue(name, out var stored))
-            return null;
-        return Shape(stored, ParametricBands.GetValueOrDefault(key)?.GetValueOrDefault(name));
-    }
-
-    /// <summary>Stores a preset's shape, or forgets it when given null.</summary>
-    public void SetShape(Bank bank, string name, ParametricShape? shape)
-    {
-        string key = bank.ToString();
-        if (shape is null)
-        {
-            ParametricPresets.GetValueOrDefault(key)?.Remove(name);
-            ParametricBands.GetValueOrDefault(key)?.Remove(name);
-            return;
-        }
-        if (!ParametricPresets.TryGetValue(key, out var adjustments))
-            ParametricPresets[key] = adjustments = new();
-        if (!ParametricBands.TryGetValue(key, out var bands))
-            ParametricBands[key] = bands = new();
-        adjustments[name] = Stored(shape.Adjustments);
-        bands[name] = shape.Bands.ToArray();
-    }
-
-    private static int[][] Stored(IReadOnlyList<Adjustment> adjustments) =>
-        adjustments.Select(a => new[] { a.Frequency, a.Gain, a.Width }).ToArray();
-
-    /// <summary>A shape from its stored form, or null if there is none or it is malformed.</summary>
-    private static ParametricShape? Shape(int[][]? stored, int[]? bands)
-    {
-        if (stored is null || stored.Any(a => a is not { Length: 3 })) return null;
-        var adjustments = stored.Select(a => new Adjustment(a[0], a[1], a[2])).ToList();
-        return new ParametricShape(adjustments, bands ?? ParametricEq.Fit(adjustments));
-    }
+    public void SetLeftOn(Bank bank, string? preset) =>
+        EqualiserLeftOn[bank.ToString()] = new LeftOn { Preset = preset };
 
     /// <summary>Profiles saved on this PC, in the order they were made.</summary>
     [JsonPropertyName("profiles")] public List<StoredProfile> Profiles { get; set; } = new();
@@ -330,7 +368,9 @@ public sealed class AppSettings
     [JsonPropertyName("default_profile")] public string? DefaultProfileId { get; set; }
 
     /// <summary>What an app assigned to a profile is called, by process name, so it is named when it is not running.</summary>
-    [JsonPropertyName("app_names")] public Dictionary<string, string> AppNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <remarks>Filled in place when read, so it keeps ignoring case after a restart.</remarks>
+    [JsonPropertyName("app_names"), JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+    public Dictionary<string, string> AppNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// A profile's fields as stored. <see cref="ProfileService"/> is the only
@@ -358,6 +398,7 @@ public sealed class AppSettings
         [JsonPropertyName("mode_button_skips_off")] public bool ModeButtonSkipsOff { get; set; }
         [JsonPropertyName("dial_function")] public int DialFunction { get; set; }
         [JsonPropertyName("mix")] public int? Mix { get; set; }
+        [JsonPropertyName("game_shape")] public List<StoredBand>? GameShape { get; set; }
         [JsonPropertyName("assigned_apps")] public List<string> AssignedApps { get; set; } = new();
         [JsonPropertyName("microphone_apps")] public List<string> MicrophoneApps { get; set; } = new();
     }
@@ -366,8 +407,14 @@ public sealed class AppSettings
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
+    /// <summary>How many times the file is tried before it is taken as unreadable for this run.</summary>
+    private const int ReadAttempts = 5;
+
     private static readonly object Gate = new();
     private static AppSettings? _current;
+
+    /// <summary>Whether the file is there but could not be opened, so nothing is saved over it this run.</summary>
+    private static bool _held;
 
     public static AppSettings Current
     {
@@ -387,23 +434,72 @@ public sealed class AppSettings
         }
     }
 
+    /// <remarks>
+    /// <para>
+    /// A file another program holds for a moment, such as a virus scanner or a
+    /// backup, is tried again. One still held is left alone for the whole run
+    /// rather than saved over, as there is nothing wrong with it.
+    /// </para>
+    /// <para>
+    /// A file that opens but can't be read is copied aside before the defaults
+    /// are used, as the next change saves over it.
+    /// </para>
+    /// <para>
+    /// Either way the defaults leave the update check off: it may have been
+    /// turned off, and asking GitHub is the one thing Neap does over the
+    /// network.
+    /// </para>
+    /// </remarks>
     private static AppSettings Load()
     {
         if (!File.Exists(Path)) return new AppSettings();
-        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Path)) ?? new(); }
+        string text;
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                text = File.ReadAllText(Path);
+                break;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < ReadAttempts)
+                {
+                    Thread.Sleep(200);
+                    continue;
+                }
+                AppLog.Write($"could not open the app's settings, so it starts from its defaults and saves nothing over them until it is restarted: {ex.Message}");
+                _held = true;
+                return new AppSettings { CheckForUpdates = false };
+            }
+        }
+
+        try { return JsonSerializer.Deserialize<AppSettings>(text) ?? new(); }
         catch (Exception ex)
         {
-            AppLog.Write($"could not read the app's settings, so it starts from its defaults: {ex.Message}");
-            return new AppSettings();
+            AppLog.Write($"could not read the app's settings, so it starts from its defaults with the update check off: {ex.Message}");
+            string kept = Path + ".unreadable";
+            try
+            {
+                File.Copy(Path, kept, overwrite: true);
+                AppLog.Write($"the settings that could not be read are kept in {kept}");
+            }
+            catch (Exception copyEx) when (copyEx is IOException or UnauthorizedAccessException)
+            {
+                AppLog.Write($"could not keep the settings that could not be read: {copyEx.Message}");
+            }
+            return new AppSettings { CheckForUpdates = false };
         }
     }
 
     private static void Save(AppSettings settings)
     {
+        // The log says so once, when the file is found held.
+        if (_held) return;
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-            File.WriteAllText(Path, JsonSerializer.Serialize(settings, Indented));
+            WholeFile.Write(Path, JsonSerializer.Serialize(settings, Indented));
         }
         catch (Exception ex)
         {

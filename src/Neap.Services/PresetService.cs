@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using Neap.Core.Presets;
 
@@ -13,8 +14,11 @@ public sealed class BankState
     /// <summary>Which preset the live curve is a variation of. See <see cref="PresetService"/>.</summary>
     public Preset? Baseline { get; set; }
 
+    /// <summary>Whether every custom slot is accounted for; see <see cref="CustomsRead.Complete"/>.</summary>
+    public required bool FullyRead { get; init; }
+
     public IEnumerable<Preset> Custom => Presets.Where(p => p.Custom);
-    public IReadOnlyList<int> FreeSlots => PresetStore.FreeSlots(Presets);
+    public IReadOnlyList<int> FreeSlots => PresetStore.FreeSlots(Presets, FullyRead);
 }
 
 /// <summary>
@@ -41,12 +45,6 @@ public sealed class BankState
 /// Band values are tenths of a decibel, -90 to +90, matching the +9 dB..-9 dB
 /// scale printed in Swarm's own resources.
 /// </para>
-/// <para>
-/// The game bank can also be shaped parametrically. The adjustments are
-/// fitted to the ten bands (<see cref="ParametricEq"/>) and only the bands
-/// reach the headset, so a preset saved that way keeps its adjustments in
-/// <see cref="AppSettings"/> and its gains in the slot.
-/// </para>
 /// </remarks>
 public sealed class PresetService
 {
@@ -54,14 +52,10 @@ public sealed class PresetService
     public const int BandCeiling = 90;
 
     private readonly HeadsetService _headset;
-    private readonly Dictionary<Bank, BankState> _banks = new();
+    /// <summary>The banks read so far.</summary>
+    /// <remarks>Concurrent because <see cref="HeadsetService.Wrote"/> reads it on the headset thread while a read adds to it.</remarks>
+    private readonly ConcurrentDictionary<Bank, BankState> _banks = new();
     private readonly Dictionary<Bank, Task<BankState>> _reading = new();
-
-    /// <summary>The adjustments shaping each bank shaped parametrically; a bank not here is shaped by its bands.</summary>
-    private readonly Dictionary<Bank, List<Adjustment>> _adjustments = new();
-
-    /// <summary>The shape put aside when a bank went back to its bands, until another preset is chosen.</summary>
-    private readonly Dictionary<Bank, ParametricShape> _setAside = new();
 
     /// <summary>Banks that chose the flat preset as a starting point rather than as a preset, until another is chosen.</summary>
     private readonly HashSet<Bank> _flatStart = new();
@@ -126,27 +120,21 @@ public sealed class PresetService
             // One slot per job, so a setting changed meanwhile waits for the
             // slot being read rather than the whole bank: an empty slot
             // never answers, and a bank of empty slots took seconds.
-            var presets = PresetStore.Factory(bank).Select(PresetNames.Shown).ToList();
-            for (int i = 0; i < PresetStore.Spec(bank).Slots.Count; i++)
-            {
-                int index = i;
-                if (await _headset.Post(client => PresetStore.ReadSlot(client, bank, index)) is { } preset)
-                    presets.Add(preset);
-            }
+            var customs = await PresetStore.ReadCustoms(bank,
+                index => _headset.Post(client => PresetStore.ReadSlot(client, bank, index)),
+                () => _headset.Post(client => PresetStore.Count(client, bank)));
+            if (!customs.Complete)
+                AppLog.Write($"presets: not every {bank} slot could be read, so none is offered as free ({customs.Describe()})");
             var state = new BankState
             {
                 Bank = bank,
                 Spec = PresetStore.Spec(bank),
-                Presets = presets,
+                Presets = [.. PresetStore.Factory(bank).Select(PresetNames.Shown), .. customs.Presets],
+                FullyRead = customs.Complete,
                 Baseline = _banks.GetValueOrDefault(bank)?.Baseline,
             };
             _banks[bank] = state;
             AdoptBaseline(state);
-            if (Pretend.Parametric && ParametricEq.Covers(bank) && !IsParametric(bank))
-            {
-                await UseParametric(bank);
-                SetAdjustments(bank, Pretend.SampleAdjustments);
-            }
             return state;
         }
         finally { _reading.Remove(bank); }
@@ -170,14 +158,9 @@ public sealed class PresetService
         if (same is not null) { Adopt(state, same); return; }
 
         // An edit from before a restart: the headset has forgotten its
-        // preset, so take the one it was left on, and its adjustments while
-        // they still fit what plays.
-        var (preset, shape) = AppSettings.Current.LeftOnFor(state.Bank);
+        // preset, so take the one it was left on.
+        string? preset = AppSettings.Current.LeftOnFor(state.Bank);
         Adopt(state, state.Presets.FirstOrDefault(p => p.Name == preset));
-        if (shape is not null && ParametricEq.Covers(state.Bank) && shape.Describes(live))
-            _adjustments[state.Bank] = shape.Adjustments.ToList();
-        else
-            _adjustments.Remove(state.Bank);
         LeaveSoon();
     }
 
@@ -189,45 +172,24 @@ public sealed class PresetService
     /// </remarks>
     private void LeaveSoon()
     {
-        var leaving = _banks.Values.ToDictionary(
-            state => state.Bank,
-            state => (state.Baseline?.Name, Shape(state)));
+        var leaving = _banks.Values.ToDictionary(state => state.Bank, state => state.Baseline?.Name);
         int note = Interlocked.Increment(ref _leaves);
         Task.Delay(TimeSpan.FromSeconds(1)).ContinueWith(_ =>
         {
             if (note != Volatile.Read(ref _leaves)) return;
             AppSettings.Update(settings =>
             {
-                foreach (var (bank, (preset, shape)) in leaving) settings.SetLeftOn(bank, preset, shape);
+                foreach (var (bank, preset) in leaving) settings.SetLeftOn(bank, preset);
             });
         }, TaskScheduler.Default);
     }
 
-    /// <summary>The bank's adjustments with the gains the headset holds for them, or null when it is shaped by its bands.</summary>
-    private ParametricShape? Shape(BankState state) =>
-        _adjustments.TryGetValue(state.Bank, out var adjustments) && LiveBands(state) is { } live
-            ? new ParametricShape(adjustments.ToList(), live)
-            : null;
-
-    /// <summary>Takes a preset as the baseline, with its adjustments if it was made parametrically.</summary>
-    /// <remarks>
-    /// Stored adjustments are only taken while they still fit to the gains
-    /// the headset holds for the preset; if the preset has been changed
-    /// elsewhere since, it opens with its bands.
-    /// </remarks>
+    /// <summary>Takes a preset as the baseline.</summary>
     private void Adopt(BankState state, Preset? preset)
     {
         state.Baseline = preset;
-        _setAside.Remove(state.Bank);
         _flatStart.Remove(state.Bank);
         _new.Remove(state.Bank);
-        var stored = preset is { Custom: true } && ParametricEq.Covers(state.Bank)
-            ? AppSettings.Current.Shape(state.Bank, preset.Name)
-            : null;
-        if (stored is not null && stored.Describes(preset!.Bands))
-            _adjustments[state.Bank] = stored.Adjustments.ToList();
-        else
-            _adjustments.Remove(state.Bank);
         LeaveSoon();
     }
 
@@ -306,10 +268,10 @@ public sealed class PresetService
     /// <summary>The curve as an undo would put it back, or null if the headset has not reported its bands.</summary>
     public EqualiserSnapshot? Snapshot(Bank bank) =>
         _banks.TryGetValue(bank, out var state) && LiveBands(state) is { } live
-            ? new EqualiserSnapshot(live, _adjustments.TryGetValue(bank, out var held) ? held.ToList() : null, state.Baseline?.Id)
+            ? new EqualiserSnapshot(live, state.Baseline?.Id)
             : null;
 
-    /// <summary>Puts a curve back the way an edit does: the preset first, if it was another, then whichever bands or adjustments differ.</summary>
+    /// <summary>Puts a curve back the way an edit does: the preset first, if it was another, then whichever bands differ.</summary>
     /// <remarks>
     /// A preset that has since been deleted cannot be chosen again, so the
     /// bands are put back under whichever preset the curve is on now.
@@ -322,16 +284,8 @@ public sealed class PresetService
             && state.Presets.FirstOrDefault(p => p.Id == snapshot.BaselineId) is { } preset)
         {
             await Select(bank, preset);
-            // Choosing a preset made parametrically opens it parametrically,
-            // which is not how the curve was shaped.
-            if (snapshot.Adjustments is null && IsParametric(bank)) UseBands(bank);
         }
 
-        if (snapshot.Adjustments is { } adjustments)
-        {
-            SetAdjustments(bank, adjustments);
-            return;
-        }
         var live = LiveBands(state);
         for (int i = 0; i < snapshot.Bands.Count; i++)
             if (live is null || live[i] != snapshot.Bands[i]) SetBand(bank, i, snapshot.Bands[i]);
@@ -339,17 +293,14 @@ public sealed class PresetService
 
     // -- compare -----------------------------------------------------------
 
-    /// <summary>Whether the headset is playing the bank flat for a comparison.</summary>
-    public bool IsComparing(Bank bank) => _compares.TryGetValue(bank, out var hold) && hold.Held;
-
     /// <summary>
     /// Plays the bank flat, to hear the curve against none, by choosing the
     /// headset's own flat preset, the one write it always acts on.
     /// </summary>
     /// <remarks>
     /// Writing the bands to zero one at a time showed flat on screen without
-    /// changing the sound. The preset, bands and adjustments are kept here and
-    /// put back by <see cref="EndCompare"/>; the baseline, the adjustments and
+    /// changing the sound. The preset and bands are kept here and
+    /// put back by <see cref="EndCompare"/>; the baseline and
     /// the saved presets are not touched.
     /// </remarks>
     /// <returns>Whether the headset took every write.</returns>
@@ -468,69 +419,6 @@ public sealed class PresetService
         await Task.CompletedTask;
     }
 
-    /// <summary>Whether the bank's curve is shaped by parametric adjustments rather than its bands.</summary>
-    public bool IsParametric(Bank bank) => _adjustments.ContainsKey(bank);
-
-    /// <summary>Whether a preset was saved from adjustments that still describe its bands.</summary>
-    public static bool MadeParametrically(Preset preset) =>
-        preset.Custom && AppSettings.Current.Shape(preset.Bank, preset.Name) is { } stored
-        && stored.Describes(preset.Bands);
-
-    /// <summary>The adjustments shaping the bank, or none when it is shaped by its bands.</summary>
-    public IReadOnlyList<Adjustment> Adjustments(Bank bank) =>
-        _adjustments.TryGetValue(bank, out var adjustments) ? adjustments : [];
-
-    /// <summary>Shape the bank parametrically, from where <see cref="ParametricEq.StartFrom"/> decides.</summary>
-    /// <remarks>
-    /// <para>
-    /// A preset made parametrically comes back by choosing it again, one
-    /// write the headset always acts on, which takes its adjustments with it.
-    /// </para>
-    /// <para>
-    /// A curve made with the bands has no adjustments that describe it, so it
-    /// starts from flat. That is an edit like any other: the preset it came
-    /// from stays the baseline, and Discard puts it back.
-    /// </para>
-    /// </remarks>
-    public async Task UseParametric(Bank bank)
-    {
-        if (Starting(bank) is not { } starting) return;
-        var (start, _, state) = starting;
-        switch (start)
-        {
-            case ParametricStart.Resume:
-                _adjustments[bank] = _setAside[bank].Adjustments.ToList();
-                break;
-            case ParametricStart.Reopen:
-                await Select(bank, state.Baseline!);
-                break;
-            default:
-                _adjustments[bank] = [];
-                ChooseFlat(state);
-                break;
-        }
-        _setAside.Remove(bank);
-        LeaveSoon();
-    }
-
-    /// <summary>Where shaping the bank parametrically now would start, when that changes what is heard; otherwise null.</summary>
-    public ParametricStart? ParametricChange(Bank bank) =>
-        Starting(bank) is { } starting
-        && ParametricEq.StartChangesSound(starting.Start, starting.Live, starting.State.Baseline?.Bands)
-            ? starting.Start : null;
-
-    /// <summary>Where shaping the bank parametrically would start, or null when it can't be.</summary>
-    private (ParametricStart Start, int[] Live, BankState State)? Starting(Bank bank)
-    {
-        if (!ParametricEq.Covers(bank) || IsParametric(bank)
-            || !_banks.TryGetValue(bank, out var state)
-            || LiveBands(state) is not { } live) return null;
-
-        var baseline = state.Baseline;
-        var stored = baseline is { Custom: true } ? AppSettings.Current.Shape(bank, baseline.Name) : null;
-        return (ParametricEq.StartFrom(_setAside.GetValueOrDefault(bank), live, stored, baseline?.Bands), live, state);
-    }
-
     /// <summary>Starts a new preset: flat, belonging to no preset, in whichever form the bank is shaped.</summary>
     /// <remarks>
     /// With no baseline there is nothing to discard or overwrite, so only
@@ -540,15 +428,10 @@ public sealed class PresetService
     public void StartNew(Bank bank)
     {
         if (!_banks.TryGetValue(bank, out var state)) return;
-        bool parametric = IsParametric(bank);
         Adopt(state, null);
-        if (parametric) _adjustments[bank] = [];
         ChooseFlat(state);
         _new.Add(bank);
     }
-
-    /// <summary>Whether the bank is on a new preset, not yet saved.</summary>
-    public bool IsNew(Bank bank) => _new.Contains(bank);
 
     /// <summary>Makes the curve flat by choosing the headset's own flat preset, as a starting point.</summary>
     /// <remarks>
@@ -561,29 +444,6 @@ public sealed class PresetService
         _headset.SetKey(state.Spec.Select, flat.Id);
         foreach (int key in state.Spec.Bands) _headset.SetKeyLocally(key, 0);
         _flatStart.Add(state.Bank);
-    }
-
-    /// <summary>Shape the bank by its bands again, leaving them where the adjustments put them.</summary>
-    /// <remarks>The adjustments are put aside, to come back if the bands are only looked at.</remarks>
-    public void UseBands(Bank bank)
-    {
-        if (_banks.TryGetValue(bank, out var state) && Shape(state) is { } shape) _setAside[bank] = shape;
-        _adjustments.Remove(bank);
-        LeaveSoon();
-    }
-
-    /// <summary>Shape the bank with these adjustments, writing whichever bands they move.</summary>
-    public void SetAdjustments(Bank bank, IReadOnlyList<Adjustment> adjustments)
-    {
-        if (!_banks.TryGetValue(bank, out var state) || !ParametricEq.Covers(bank)) return;
-        var held = adjustments.Take(ParametricEq.MostAdjustments).Select(a => a.Held()).ToList();
-        _adjustments[bank] = held;
-
-        var fitted = ParametricEq.Fit(held);
-        var live = LiveBands(state);
-        for (int i = 0; i < fitted.Length; i++)
-            if (live is null || live[i] != fitted[i]) SetBand(bank, i, fitted[i]);
-        LeaveSoon();
     }
 
     /// <summary>Throw away unsaved edits and go back to the stored curve.</summary>
@@ -619,6 +479,9 @@ public sealed class PresetService
         if (!PresetStore.NameFits(name, bank))
             return Strings.Format("Preset_TooLong", PresetStore.MaxNameLength);
 
+        // A slot not read may hold a preset, so the bank may be full and a
+        // name in it unseen. Saving over a preset needs no free slot.
+        if (replacing is null && !state.FullyRead) return Strings.Get("Preset_SlotsUnread");
         var free = state.FreeSlots;
         if (replacing is null && free.Count == 0)
             return Strings.Format("Preset_Full", PresetStore.CustomSlots);
@@ -631,13 +494,6 @@ public sealed class PresetService
 
         var bands = LiveBands(state);
         if (bands is null) return Strings.Get("Preset_Unreadable");
-
-        // Taken now, with the bands: replacing the chosen preset has the
-        // headset choose the flat one while the old is deleted, which is
-        // followed as a new baseline and drops the adjustments mid-save.
-        var shape = _adjustments.TryGetValue(bank, out var adjustments)
-            ? new ParametricShape(adjustments.ToList(), bands)
-            : null;
 
         try
         {
@@ -656,27 +512,53 @@ public sealed class PresetService
                 return true;
             });
         }
-        catch (Exception ex) { return ex.Message; }
+        catch (Exception ex) { return NotTaken(bank, "a save", ex); }
 
-        // The slot has only the gains, so the adjustments behind them are
-        // kept here; a preset saved from the bands keeps none.
-        AppSettings.Update(settings =>
-        {
-            if (replacing is not null) settings.SetShape(bank, replacing, null);
-            settings.SetShape(bank, name, shape);
-        });
-
-        await Load(bank);
-        Adopt(_banks[bank], _banks[bank].Custom.FirstOrDefault(p => p.Name == name));
+        if (await ReadBack(bank, "a save"))
+            Adopt(_banks[bank], _banks[bank].Custom.FirstOrDefault(p => p.Name == name));
         return null;
     }
 
     public async Task<string?> Delete(Bank bank, string name)
     {
         try { await _headset.Post(client => { PresetStore.Delete(client, name, bank); return true; }); }
-        catch (Exception ex) { return ex.Message; }
-        AppSettings.Update(settings => settings.SetShape(bank, name, null));
-        await Load(bank);
+        catch (Exception ex) { return NotTaken(bank, "a delete", ex); }
+        // The headset is moved to its first preset when the one in use goes;
+        // choosing it here brings the bands on screen with it, not only the name.
+        if (await ReadBack(bank, "a delete") && _banks[bank] is { Baseline.Name: var was } state && was == name
+            && state.Presets.FirstOrDefault(p => !p.Custom) is { } first)
+            await Select(bank, first);
         return null;
+    }
+
+    /// <summary>Logs why the headset did not take a save or delete, and gives the text to show.</summary>
+    /// <remarks>
+    /// The exception's own text is the system's or the protocol's, not
+    /// written for the screen, so it goes to the log.
+    /// </remarks>
+    private static string NotTaken(Bank bank, string what, Exception ex)
+    {
+        AppLog.Write($"presets: the headset did not take {what} to the {bank} equaliser: {ex.Message}");
+        return Strings.Get("Preset_NotTaken");
+    }
+
+    /// <summary>Reads the bank again after a save or delete the headset took; says whether it could.</summary>
+    /// <remarks>
+    /// The change is already on the headset, so a read that fails here, as
+    /// when the headset goes just after, is logged rather than reported as
+    /// the change failing.
+    /// </remarks>
+    private async Task<bool> ReadBack(Bank bank, string after)
+    {
+        try
+        {
+            await Load(bank);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write($"presets: the {bank} equaliser's presets could not be read again after {after}: {ex.Message}");
+            return false;
+        }
     }
 }

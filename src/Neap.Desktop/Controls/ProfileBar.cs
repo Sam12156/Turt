@@ -222,7 +222,7 @@ public sealed class ProfileBar : UserControl
             _busy = true;
             Paint();
             try { await AppServices.Profiles.Discard(); }
-            catch (HeadsetUnavailableException ex) { await ProfileDialogs.Complain(this, Strings.Get("Profile_CouldNotSwitchTitle"), ex.Message); }
+            catch (Exception ex) { await CouldNotSwitch(ex); }
             finally
             {
                 _busy = false;
@@ -262,6 +262,8 @@ public sealed class ProfileBar : UserControl
         AppServices.Headset.StatusChanged += OnStatusChanged;
         // A profile holds the mix on a headset with no chat wheel.
         AppServices.Mix.Changed += Reread;
+        // And the parametric equaliser's mode and shape.
+        AppServices.Parametric.Changed += Reread;
         Paint();
         await AppServices.Profiles.Refresh();
     }
@@ -274,6 +276,7 @@ public sealed class ProfileBar : UserControl
         AppServices.Headset.Changed -= Reread;
         AppServices.Headset.StatusChanged -= OnStatusChanged;
         AppServices.Mix.Changed -= Reread;
+        AppServices.Parametric.Changed -= Reread;
     }
 
     private async void Reread() => await AppServices.Profiles.Refresh();
@@ -290,7 +293,7 @@ public sealed class ProfileBar : UserControl
         _face.IsVisible = !_compact;
         _icon.IsVisible = _compact;
         _editedDot.IsVisible = edited;
-        string status = edited ? $"{_name.Text}, {Strings.Get("Profile_Edited")}" : _name.Text;
+        string status = edited ? Strings.Format("Profile_StatusEdited", _name.Text) : _name.Text;
         AutomationProperties.SetItemStatus(_face, status);
         AutomationProperties.SetItemStatus(_icon, status);
         AutomationProperties.SetName(_icon, _name.Text);
@@ -312,7 +315,7 @@ public sealed class ProfileBar : UserControl
 
         // The whole name, where the bar has shortened it, and in the icon what is waiting too. Only when it
         // changes: setting a tip on the button its list hangs from closes the list.
-        string tip = _compact && waiting is not null ? $"{_name.Text}. {_waiting.Text}" : _name.Text!;
+        string tip = _compact && waiting is not null ? Strings.Format("Profile_TipWaiting", _name.Text, _waiting.Text) : _name.Text!;
         foreach (var button in new Button[] { _face, _icon })
             if (ToolTip.GetTip(button) as string != tip) ToolTip.SetTip(button, tip);
     }
@@ -327,20 +330,17 @@ public sealed class ProfileBar : UserControl
             string? defaultId = AppServices.Profiles.DefaultId;
             foreach (var profile in AppServices.Profiles.All)
             {
-                var item = new ListBoxItem { Content = profile.Name, Tag = profile };
+                var row = new StackPanel
+                {
+                    Classes = { "gaprow" },
+                    Children = { new TextBlock { Text = profile.Name, VerticalAlignment = VerticalAlignment.Center } },
+                };
+                var item = new ListBoxItem { Content = row, Tag = profile };
                 AutomationProperties.SetName(item, profile.Name);
                 if (profile.Id == defaultId)
                 {
                     string tag = Strings.Get("Profile_DefaultTag");
-                    item.Content = new StackPanel
-                    {
-                        Classes = { "gaprow" },
-                        Children =
-                        {
-                            new TextBlock { Text = profile.Name, VerticalAlignment = VerticalAlignment.Center },
-                            new Border { Classes = { "tag" }, Child = new TextBlock { Text = tag } },
-                        },
-                    };
+                    row.Children.Add(new Border { Classes = { "tag" }, Child = new TextBlock { Text = tag } });
                     AutomationProperties.SetItemStatus(item, tag);
                 }
                 _list.Items.Add(item);
@@ -373,10 +373,7 @@ public sealed class ProfileBar : UserControl
         Paint();
         IReadOnlyList<string> missing = [];
         try { missing = await AppServices.Profiles.Apply(chosen); }
-        catch (HeadsetUnavailableException ex)
-        {
-            await ProfileDialogs.Complain(this, Strings.Get("Profile_CouldNotSwitchTitle"), ex.Message);
-        }
+        catch (Exception ex) { await CouldNotSwitch(ex); }
         finally
         {
             _busy = false;
@@ -385,5 +382,18 @@ public sealed class ProfileBar : UserControl
         if (missing.Count > 0)
             await ProfileDialogs.Complain(this, Strings.Get("Profile_PartiallyAppliedTitle"),
                 Strings.Format("Profile_MissingPresets", Strings.List(missing)));
+    }
+
+    /// <summary>Says a switch or a discard failed, and leaves the reason in the app log.</summary>
+    /// <remarks>
+    /// Any failure is caught, not only a headset that is away: one that stops
+    /// answering partway through a read fails with something else, and that
+    /// left uncaught would end the app.
+    /// </remarks>
+    private async Task CouldNotSwitch(Exception ex)
+    {
+        AppLog.Write($"profiles: could not switch: {ex.Message}");
+        await ProfileDialogs.Complain(this, Strings.Get("Profile_CouldNotSwitchTitle"),
+            ex is HeadsetUnavailableException ? ex.Message : Strings.Get("Profile_NeedsHeadset"));
     }
 }
